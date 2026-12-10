@@ -1,6 +1,8 @@
 package com.eventhub;
 
+import com.mongodb.client.result.DeleteResult;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -8,6 +10,7 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,6 +19,7 @@ import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.qrcode.QRCodeWriter;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 import java.time.*;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -214,46 +218,46 @@ public class EventHubController {
     @GetMapping("/events/{id}/participants") public Map<String,Object> eventParticipants(HttpServletRequest r,@PathVariable String id,@RequestParam Map<String,String> q){ownedEvent(r,id);return participantPage(regsForEvent(id),q);}
     @GetMapping("/participants") public Map<String,Object> participants(HttpServletRequest r,@RequestParam Map<String,String> q){String org=orgId(r);return participantPage(regsForOrg(org),q);}
     private Map<String,Object> participantPage(List list, Map<String,String> q) {
-        String search = q.getOrDefault("search", "").toLowerCase();
-        String category = q.getOrDefault("ticketCategoryId", q.getOrDefault("category", ""));
-        String eventId = q.getOrDefault("eventId", "");
+    String search = q.getOrDefault("search", "").toLowerCase();
+    String category = q.getOrDefault("ticketCategoryId", q.getOrDefault("category", ""));
+    String eventId = q.getOrDefault("eventId", "");
 
-        int page = Math.max(1, num(q.get("page"), 1));
-        int limit = Math.min(100, Math.max(5, num(q.get("limit"), 20)));
+    int page = Math.max(1, num(q.get("page"), 1));
+    int limit = Math.min(100, Math.max(5, num(q.get("limit"), 20)));
 
-        List f = list.stream()
-            .filter((Map x) -> eventId.isBlank()
-                || eventId.equals(str(x.get("eventId"))))
-            .filter((Map x) -> category.isBlank()
-                || category.equals(str(x.get("ticketCategoryId"))))
-            .filter((Map x) -> q.getOrDefault("dateFrom", "").isBlank()
-                || str(x.get("registrationDate")).compareTo(q.get("dateFrom")) >= 0)
-            .filter((Map x) -> q.getOrDefault("dateTo", "").isBlank()
-                || str(x.get("registrationDate"))
-                    .substring(0, Math.min(10, str(x.get("registrationDate")).length()))
-                    .compareTo(q.get("dateTo")) <= 0)
-            .filter((Map x) -> search.isBlank()
-                || str(x.get("participantName")).toLowerCase().contains(search)
-                || str(x.get("participantEmail")).toLowerCase().contains(search)
-                || str(x.get("participantPhone")).toLowerCase().contains(search)
-                || str(x.get("registrationId")).toLowerCase().contains(search))
-            .sorted(Comparator.comparing(
-                (Map x) -> str(x.get("registrationDate"))
-            ).reversed())
-            .toList();
+    List f = list.stream()
+        .filter((Map x) -> eventId.isBlank()
+            || eventId.equals(str(x.get("eventId"))))
+        .filter((Map x) -> category.isBlank()
+            || category.equals(str(x.get("ticketCategoryId"))))
+        .filter((Map x) -> q.getOrDefault("dateFrom", "").isBlank()
+            || str(x.get("registrationDate")).compareTo(q.get("dateFrom")) >= 0)
+        .filter((Map x) -> q.getOrDefault("dateTo", "").isBlank()
+            || str(x.get("registrationDate"))
+                .substring(0, Math.min(10, str(x.get("registrationDate")).length()))
+                .compareTo(q.get("dateTo")) <= 0)
+        .filter((Map x) -> search.isBlank()
+            || str(x.get("participantName")).toLowerCase().contains(search)
+            || str(x.get("participantEmail")).toLowerCase().contains(search)
+            || str(x.get("participantPhone")).toLowerCase().contains(search)
+            || str(x.get("registrationId")).toLowerCase().contains(search))
+        .sorted(Comparator.comparing(
+            (Map x) -> str(x.get("registrationDate"))
+        ).reversed())
+        .toList();
 
-        int from = Math.min(f.size(), (page - 1) * limit);
-        int to = Math.min(f.size(), from + limit);
+    int from = Math.min(f.size(), (page - 1) * limit);
+    int to = Math.min(f.size(), from + limit);
 
-        return Map.of(
-            "participants", f.subList(from, to),
-            "total", f.size(),
-            "page", page,
-            "totalPages", Math.max(1, (int) Math.ceil(f.size() / (double) limit))
-        );
-    }
+    return Map.of(
+        "participants", f.subList(from, to),
+        "total", f.size(),
+        "page", page,
+        "totalPages", Math.max(1, (int) Math.ceil(f.size() / (double) limit))
+    );
+}
     @GetMapping("/participants/{id}") public ResponseEntity<?> participant(HttpServletRequest r,@PathVariable String id){String org=orgId(r);Map<String,Object>x=doc("registrations",id);if(x==null||!org.equals(str(x.get("organizationId"))))return error(HttpStatus.NOT_FOUND,"Participant not found.");return ResponseEntity.ok(response("participant",x));}
-    @GetMapping("/events/{id}/participants/export") public ResponseEntity<byte[]> export(HttpServletRequest r,@PathVariable String id){ownedEvent(r,id);List rs=regsForEvent(id);StringBuilder b=new StringBuilder("Registration ID,Name,Email,Phone,Ticket Category,Registration Date,Status\n");for(Map x:rs)b.append(csvCell(x.get("registrationId"))).append(',').append(csvCell(x.get("participantName"))).append(',').append(csvCell(x.get("participantEmail"))).append(',').append(csvCell(x.get("participantPhone"))).append(',').append(csvCell(x.get("ticketCategoryName"))).append(',').append(csvCell(x.get("registrationDate"))).append(',').append(csvCell(x.get("status"))).append("\n");return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=event-participants.csv").contentType(MediaType.parseMediaType("text/csv")).body(b.toString().getBytes(StandardCharsets.UTF_8));}
+    @GetMapping("/events/{id}/participants/export") public ResponseEntity<byte[]> export(HttpServletRequest r,@PathVariable String id){ownedEvent(r,id);List rs=regsForEvent(id);StringBuilder b=new StringBuilder("Registration ID,Name,Email,Phone,Ticket Category,Registration Date,Status\\n");for(Map x:rs)b.append(csvCell(x.get("registrationId"))).append(',').append(csvCell(x.get("participantName"))).append(',').append(csvCell(x.get("participantEmail"))).append(',').append(csvCell(x.get("participantPhone"))).append(',').append(csvCell(x.get("ticketCategoryName"))).append(',').append(csvCell(x.get("registrationDate"))).append(',').append(csvCell(x.get("status"))).append("\\n");return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=event-participants.csv").contentType(MediaType.parseMediaType("text/csv")).body(b.toString().getBytes(StandardCharsets.UTF_8));}
 
     @GetMapping("/public/events") public Map<String,Object> publicEvents(@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="ALL") String mode){
         List all=mongo.find(Query.query(Criteria.where("published").is(true).and("takenDownByAdmin").ne(true)),Map.class,"events");List> ev=new ArrayList<>();
@@ -276,47 +280,47 @@ public class EventHubController {
         var eventUpdate=mongo.updateFirst(eventQ,new Update().inc("reservedCount",1),"events");if(eventUpdate.getModifiedCount()!=1)return error(HttpStatus.CONFLICT,"All seats for this event are currently full.");
         Map<String,Object> t = doc("ticketCategories", ticketId);
 
-        if (t == null || !eid.equals(str(t.get("eventId")))) {
-            mongo.updateFirst(
-                Query.query(Criteria.where("_id").is(eid)),
-                new Update().inc("reservedCount", -1),
-                "events"
-            );
-            return error(HttpStatus.BAD_REQUEST, "Invalid ticket category.");
-        }
+if (t == null || !eid.equals(str(t.get("eventId")))) {
+    mongo.updateFirst(
+        Query.query(Criteria.where("_id").is(eid)),
+        new Update().inc("reservedCount", -1),
+        "events"
+    );
+    return error(HttpStatus.BAD_REQUEST, "Invalid ticket category.");
+}
 
-        int registeredQuantity = num(t.get("registeredQuantity"), 0);
-        int totalQuantity = num(t.get("totalQuantity"), 0);
+int registeredQuantity = num(t.get("registeredQuantity"), 0);
+int totalQuantity = num(t.get("totalQuantity"), 0);
 
-        if (registeredQuantity >= totalQuantity) {
-            mongo.updateFirst(
-                Query.query(Criteria.where("_id").is(eid)),
-                new Update().inc("reservedCount", -1),
-                "events"
-            );
-            return error(HttpStatus.CONFLICT, "Selected ticket category is sold out.");
-        }
+if (registeredQuantity >= totalQuantity) {
+    mongo.updateFirst(
+        Query.query(Criteria.where("_id").is(eid)),
+        new Update().inc("reservedCount", -1),
+        "events"
+    );
+    return error(HttpStatus.CONFLICT, "Selected ticket category is sold out.");
+}
 
-        Query tq = Query.query(
-            Criteria.where("_id").is(ticketId)
-                .and("eventId").is(eid)
-                .and("registeredQuantity").is(registeredQuantity)
-        );
+Query tq = Query.query(
+    Criteria.where("_id").is(ticketId)
+        .and("eventId").is(eid)
+        .and("registeredQuantity").is(registeredQuantity)
+);
 
-        var ticketUpdate = mongo.updateFirst(
-            tq,
-            new Update().inc("registeredQuantity", 1),
-            "ticketCategories"
-        );
+var ticketUpdate = mongo.updateFirst(
+    tq,
+    new Update().inc("registeredQuantity", 1),
+    "ticketCategories"
+);
 
-        if (ticketUpdate.getModifiedCount() != 1) {
-            mongo.updateFirst(
-                Query.query(Criteria.where("_id").is(eid)),
-                new Update().inc("reservedCount", -1),
-                "events"
-            );
-            return error(HttpStatus.CONFLICT, "Ticket availability changed. Please try again.");
-        }
+if (ticketUpdate.getModifiedCount() != 1) {
+    mongo.updateFirst(
+        Query.query(Criteria.where("_id").is(eid)),
+        new Update().inc("reservedCount", -1),
+        "events"
+    );
+    return error(HttpStatus.CONFLICT, "Ticket availability changed. Please try again.");
+}
         Map<String,Object>reg=new LinkedHashMap<>();reg.put("_id",oid());reg.put("registrationId","EVH-"+LocalDate.now().getYear()+"-"+UUID.randomUUID().toString().substring(0,8).toUpperCase());reg.put("eventId",eid);reg.put("eventName",e.get("eventName"));reg.put("eventSlug",slug);reg.put("organizationId",e.get("organizationId"));reg.put("ticketCategoryId",ticketId);reg.put("ticketCategoryName",t.get("categoryName"));reg.put("participantName",name);reg.put("participantEmail",email);reg.put("participantPhone",phone);reg.put("participantDetails",clean);reg.put("registrationDate",now());reg.put("status","CONFIRMED");reg.put("qrCodeDataUrl",qrDataUrl("EventHub Registration: "+reg.get("registrationId")+" | Event: "+slug+" | Ticket: "+t.get("categoryName")+" | Attendee: "+name));save("registrations",reg);
         Map<String,Object>delivery=emailService.send(email,name,str(reg.get("registrationId")),str(e.get("eventName")),str(e.get("eventDate")),str(e.get("startTime")),str(e.get("endTime")),str(e.get("venue")),str(t.get("categoryName")),str(m(e.get("contactInformation")).get("email")));
         reg.put("emailDelivery",delivery);save("registrations",reg);
@@ -332,56 +336,45 @@ public class EventHubController {
     @PostMapping("/admin/organizations") public ResponseEntity<?> adminCreateOrg(HttpServletRequest r,@RequestBody Map<String,Object>b){principal(r,"ADMIN");String email=str(b.get("email")).toLowerCase();if(!validEmail(email)||str(b.get("password")).length()<8)return error(HttpStatus.BAD_REQUEST,"Valid email and password (8+ characters) are required.");Map<String,Object>o=new LinkedHashMap<>(b);o.remove("password");o.put("_id",oid());o.put("email",email);o.put("passwordHash",encoder.encode(str(b.get("password"))));o.put("status",str(b.getOrDefault("status","ACTIVE")));o.put("createdAt",now());o.put("updatedAt",now());save("organizations",o);return ResponseEntity.status(201).body(response("organization",orgPublic(o)));}
     @PatchMapping("/admin/organizations/{id}/status") public ResponseEntity<?> adminOrgStatus(HttpServletRequest r,@PathVariable String id,@RequestBody Map<String,Object>b){principal(r,"ADMIN");Map<String,Object>o=doc("organizations",id);if(o==null)return error(HttpStatus.NOT_FOUND,"Organization not found.");o.put("status","INACTIVE".equalsIgnoreCase(str(b.get("status"))) || Boolean.FALSE.equals(b.get("active"))?"INACTIVE":"ACTIVE");o.put("updatedAt",now());save("organizations",o);return ResponseEntity.ok(response("organization",orgPublic(o)));}
     @DeleteMapping("/admin/organizations/{id}") public ResponseEntity<?> adminDeleteOrg(HttpServletRequest r,@PathVariable String id){principal(r,"ADMIN");Listev=eventsFor(id);List<String>ids=ev.stream().map(x->str(x.get("_id"))).toList();mongo.remove(Query.query(Criteria.where("_id").is(id)),"organizations");mongo.remove(Query.query(Criteria.where("organizationId").is(id)),"events");mongo.remove(Query.query(Criteria.where("organizationId").is(id)),"registrations");if(!ids.isEmpty()){mongo.remove(Query.query(Criteria.where("eventId").in(ids)),"registrationForms");mongo.remove(Query.query(Criteria.where("eventId").in(ids)),"ticketCategories");mongo.remove(Query.query(Criteria.where("eventId").in(ids)),"registrations");}return ResponseEntity.ok(Map.of("deleted",true,"message","Organization deleted."));}
-    @GetMapping("/admin/events")
-    public Map<String,Object> adminEvents(HttpServletRequest r) {
-        principal(r, "ADMIN");
+   @GetMapping("/admin/events")
+public Map<String,Object> adminEvents(HttpServletRequest r) {
+    principal(r, "ADMIN");
 
-        List result = mongo.findAll(Map.class, "events")
-            .stream()
-            .map(this::enrichEvent)
-            .collect(Collectors.toList());
+    List result = mongo.findAll(Map.class, "events")
+        .stream()
+        .map(this::enrichEvent)
+        .collect(Collectors.toList());
 
-        for (Map e : result) {
-            Map<String,Object> o = doc(
-                "organizations",
-                str(e.get("organizationId"))
-            );
+    for (Map e : result) {
+        Map<String,Object> o = doc(
+            "organizations",
+            str(e.get("organizationId"))
+        );
 
-            if (o != null) {
-                e.put("organizationName", o.get("organizationName"));
-            }
+        if (o != null) {
+            e.put("organizationName", o.get("organizationName"));
         }
-
-        return response("events", result);
     }
+
+    return response("events", result);
+}
     @PatchMapping("/admin/events/{id}/takedown") public ResponseEntity<?> takedown(HttpServletRequest r,@PathVariable String id,@RequestBody Map<String,Object>b){principal(r,"ADMIN");Map<String,Object>e=doc("events",id);if(e==null)return error(HttpStatus.NOT_FOUND,"Event not found.");boolean down=!Boolean.FALSE.equals(b.get("takenDown"));e.put("takenDownByAdmin",down);e.put("takedownReason",down?str(b.get("reason")):"");e.put("published",!down);save("events",e);return ResponseEntity.ok(response("event",e));}
-
-    @PostMapping("/admin/events")
-    public ResponseEntity<?> adminEventCreate(HttpServletRequest r, @RequestBody Map<String,Object> b) {
-        principal(r, "ADMIN");
-        String oid = str(b.get("organizationId")).trim();
-
-        Map<String,Object> o = doc("organizations", oid);
-        if (o == null && !oid.isBlank()) {
-            o = mongo.findOne(Query.query(Criteria.where("_id").is(oid)), Map.class, "organizations");
+    @PostMapping("/admin/events") public ResponseEntity<?> adminEventCreate(HttpServletRequest r,@RequestBody Map<String,Object>b){
+        principal(r,"ADMIN");
+        String oid=str(b.get("organizationId")).trim();
+        Map<String,Object>o=doc("organizations",oid);
+        if(o==null && !oid.isBlank()){
+            o=mongo.findOne(Query.query(Criteria.where("_id").is(oid)),Map.class,"organizations");
         }
-        if (o == null) {
-            return error(HttpStatus.BAD_REQUEST, "Please select a valid host organization.");
-        }
-
-        if (str(b.get("eventName")).trim().length() < 3
-                || str(b.get("description")).trim().length() < 10
-                || !str(b.get("eventDate")).matches("\\d{4}-\\d{2}-\\d{2}")) {
-            return error(HttpStatus.BAD_REQUEST, "Event name, description, and valid event date are required.");
-        }
-
-        Map<String,Object> e = createEventDoc(b, oid, o);
-        save("events", e);
+        if(o==null)return error(HttpStatus.BAD_REQUEST,"Please select a valid host organization.");
+        if(str(b.get("eventName")).trim().length()<3||str(b.get("description")).trim().length()<10||!str(b.get("eventDate")).matches("\\d{4}-\\d{2}-\\d{2}"))
+            return error(HttpStatus.BAD_REQUEST,"Event name, description, and valid event date are required.");
+        Map<String,Object>e=createEventDoc(b,oid,o);
+        save("events",e);
         ensureForm(str(e.get("_id")));
-        ensureDefaultTickets(str(e.get("_id")), num(e.get("maximumCapacity"), 100));
-        return ResponseEntity.status(201).body(response("event", e));
+        ensureDefaultTickets(str(e.get("_id")),num(e.get("maximumCapacity"),100));
+        return ResponseEntity.status(201).body(response("event",e));
     }
-
     @DeleteMapping("/admin/events/{id}") public ResponseEntity<?> adminDeleteEvent(HttpServletRequest r,@PathVariable String id){principal(r,"ADMIN");mongo.remove(Query.query(Criteria.where("_id").is(id)),"events");mongo.remove(Query.query(Criteria.where("eventId").is(id)),"registrationForms");mongo.remove(Query.query(Criteria.where("eventId").is(id)),"ticketCategories");mongo.remove(Query.query(Criteria.where("eventId").is(id)),"registrations");return ResponseEntity.ok(Map.of("message","Event deleted."));}
 
     @PostMapping({"/uploads","/public/uploads"}) public ResponseEntity<?> upload(@RequestBody Map<String,Object>b,HttpServletRequest r){
