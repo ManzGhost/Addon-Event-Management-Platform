@@ -122,23 +122,6 @@ public class EventHubController {
         }
         return mongo.findById(cleanId, Map.class, collection);
     }
-        String cleanId = id.trim();
-        if (ObjectId.isValid(cleanId)) {
-            Map byOid = mongo.findOne(
-                    Query.query(Criteria.where("_id").is(new ObjectId(cleanId))),
-                    Map.class,
-                    collection
-            );
-            if (byOid != null) {
-                return byOid;
-            }
-        }
-        Map found = mongo.findOne(Query.query(Criteria.where("_id").is(cleanId)), Map.class, collection);
-        if (found != null) {
-            return found;
-        }
-        return mongo.findById(cleanId, Map.class, collection);
-    }
 
     private List all(String collection, Query q) {
         return mongo.find(q, Map.class, collection);
@@ -197,14 +180,6 @@ public class EventHubController {
                     p = new LinkedHashMap(p);
                     p.put("organizationId", str(org.get("_id")));
                 }
-            }
-            if (org == null) {
-                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Organization account not found.");
-            }
-            if (!"ACTIVE".equals(org.get("status"))) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Organization account is inactive.");
-            }
-        }
             }
             if (org == null) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Organization account not found.");
@@ -469,15 +444,19 @@ public class EventHubController {
     }
 
     private Map enrichEvent(Map e) {
-        Map x = new LinkedHashMap(e);
+        Map safeEvent = m(e);
+        Map x = new LinkedHashMap(safeEvent);
+        String eventId = str(safeEvent.get("_id"));
         long n = 0;
-        for (Object item : regsForEvent(str(e.get("_id")))) {
-            if ("CONFIRMED".equals(m(item).get("status"))) {
-                n++;
+        if (!eventId.isBlank()) {
+            for (Object item : regsForEvent(eventId)) {
+                if ("CONFIRMED".equals(m(item).get("status"))) {
+                    n++;
+                }
             }
         }
         x.put("totalRegistrations", n);
-        x.put("remainingSeats", Math.max(0, num(e.get("maximumCapacity"), 0) - (int) n));
+        x.put("remainingSeats", Math.max(0, num(safeEvent.get("maximumCapacity"), 0) - (int) n));
         return x;
     }
 
@@ -678,12 +657,21 @@ public class EventHubController {
     }
 
     @GetMapping("/events")
-    public Map getEvents(HttpServletRequest r) {
-        List list = new ArrayList();
-        for (Object item : eventsFor(orgId(r))) {
-            list.add(enrichEvent(m(item)));
+    public ResponseEntity getEvents(HttpServletRequest r) {
+        try {
+            String currentOrgId = orgId(r);
+            List list = new ArrayList();
+            for (Object item : eventsFor(currentOrgId)) {
+                if (item != null) {
+                    list.add(enrichEvent(m(item)));
+                }
+            }
+            return ResponseEntity.ok(response("events", list));
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to load events: " + ex.getMessage());
         }
-        return response("events", list);
     }
 
     @PostMapping("/events")
