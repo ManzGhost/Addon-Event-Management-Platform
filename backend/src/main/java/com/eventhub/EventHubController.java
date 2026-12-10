@@ -122,6 +122,23 @@ public class EventHubController {
         }
         return mongo.findById(cleanId, Map.class, collection);
     }
+        String cleanId = id.trim();
+        if (ObjectId.isValid(cleanId)) {
+            Map byOid = mongo.findOne(
+                    Query.query(Criteria.where("_id").is(new ObjectId(cleanId))),
+                    Map.class,
+                    collection
+            );
+            if (byOid != null) {
+                return byOid;
+            }
+        }
+        Map found = mongo.findOne(Query.query(Criteria.where("_id").is(cleanId)), Map.class, collection);
+        if (found != null) {
+            return found;
+        }
+        return mongo.findById(cleanId, Map.class, collection);
+    }
 
     private List all(String collection, Query q) {
         return mongo.find(q, Map.class, collection);
@@ -180,6 +197,14 @@ public class EventHubController {
                     p = new LinkedHashMap(p);
                     p.put("organizationId", str(org.get("_id")));
                 }
+            }
+            if (org == null) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Organization account not found.");
+            }
+            if (!"ACTIVE".equals(org.get("status"))) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Organization account is inactive.");
+            }
+        }
             }
             if (org == null) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Organization account not found.");
