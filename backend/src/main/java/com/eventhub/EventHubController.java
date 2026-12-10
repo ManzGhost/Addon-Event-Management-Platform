@@ -47,7 +47,6 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api")
-@SuppressWarnings({"rawtypes", "unchecked"})
 public class EventHubController {
     private final MongoTemplate mongo;
     private final PasswordEncoder encoder;
@@ -83,8 +82,9 @@ public class EventHubController {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 24);
     }
 
-    private Map m(Object o) {
-        return o instanceof Map ? (Map) o : new LinkedHashMap();
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> m(Object o) {
+        return o instanceof Map<?, ?> x ? (Map<String, Object>) x : new LinkedHashMap<>();
     }
 
     private String str(Object o) {
@@ -103,12 +103,13 @@ public class EventHubController {
         return Boolean.TRUE.equals(o);
     }
 
-    private Map doc(String collection, String id) {
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> doc(String collection, String id) {
         if (id == null || id.isBlank()) {
             return null;
         }
         String cleanId = id.trim();
-        Map found = mongo.findById(cleanId, Map.class, collection);
+        Map<String, Object> found = mongo.findById(cleanId, Map.class, collection);
         if (found != null) {
             return found;
         }
@@ -126,21 +127,23 @@ public class EventHubController {
         return null;
     }
 
-    private List all(String collection, Query q) {
-        return mongo.find(q, Map.class, collection);
+    @SuppressWarnings("unchecked")
+    private List> all(String collection, Query q) {
+        List raw = mongo.find(q, Map.class, collection);
+        return raw.stream().map(this::m).collect(Collectors.toList());
     }
 
-    private void save(String collection, Map d) {
+    private void save(String collection, Map<String, Object> d) {
         mongo.save(d, collection);
     }
 
-    private Map response(String k, Object v) {
-        Map x = new LinkedHashMap();
+    private Map<String, Object> response(String k, Object v) {
+        Map<String, Object> x = new LinkedHashMap<>();
         x.put(k, v);
         return x;
     }
 
-    private ResponseEntity error(HttpStatus status, String message) {
+    private ResponseEntity> error(HttpStatus status, String message) {
         return ResponseEntity.status(status).body(response("error", message));
     }
 
@@ -161,18 +164,18 @@ public class EventHubController {
         return h != null && h.startsWith("Bearer ") ? h.substring(7).trim() : null;
     }
 
-    private Map principal(HttpServletRequest req, String role) {
+    private Map<String, Object> principal(HttpServletRequest req, String role) {
         String t = bearer(req);
         if (t == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required.");
         }
-        Map p = tokens.verify(t);
-        if (p == null || !role.equals(p.get("role"))) {
+        Map<String, Object> p = m(tokens.verify(t));
+        if (p.isEmpty() || !role.equals(p.get("role"))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied.");
         }
         if ("ORGANIZATION".equals(role)) {
             String id = str(p.get("organizationId"));
-            Map org = doc("organizations", id);
+            Map<String, Object> org = doc("organizations", id);
             if (org == null) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Organization account not found.");
             }
@@ -193,8 +196,8 @@ public class EventHubController {
         }
     }
 
-    private Map ownedEvent(HttpServletRequest r, String id) {
-        Map e = doc("events", id);
+    private Map<String, Object> ownedEvent(HttpServletRequest r, String id) {
+        Map<String, Object> e = doc("events", id);
         if (e == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found.");
         }
@@ -202,44 +205,48 @@ public class EventHubController {
         return e;
     }
 
-    private List listBy(String c, String field, Object value) {
+    private List> listBy(String c, String field, Object value) {
         return all(c, Query.query(Criteria.where(field).is(value)));
     }
 
-    private List eventsFor(String org) {
+    private List> eventsFor(String org) {
         return listBy("events", "organizationId", org);
     }
 
-    private List ticketsFor(String event) {
+    private List> ticketsFor(String event) {
         return listBy("ticketCategories", "eventId", event);
     }
 
-    private List regsForEvent(String event) {
+    private List> regsForEvent(String event) {
         return listBy("registrations", "eventId", event);
     }
 
-    private List regsForOrg(String org) {
+    private List> regsForOrg(String org) {
         return listBy("registrations", "organizationId", org);
     }
 
-    private List formsFor(String event) {
+    private List> formsFor(String event) {
         return listBy("registrationForms", "eventId", event);
     }
 
-    private Map orgPublic(Map o) {
-        Map x = new LinkedHashMap(o);
+    private Map<String, Object> orgPublic(Map<String, Object> o) {
+        Map<String, Object> x = new LinkedHashMap<>(o);
         x.remove("passwordHash");
         return x;
     }
 
-    private Map availability(Map e, List tickets, long registered) {
+    private Map<String, Object> availability(
+            Map<String, Object> e,
+            List> tickets,
+            long registered
+    ) {
         int max = num(e.get("maximumCapacity"), 0);
         int ticketTotal = tickets.stream().mapToInt(t -> num(t.get("totalQuantity"), 0)).sum();
         int effective = max > 0 ? Math.min(max, ticketTotal > 0 ? ticketTotal : max) : ticketTotal;
-        List enriched = new ArrayList();
+        List> enriched = new ArrayList<>();
         boolean any = false;
-        for (Map t : tickets) {
-            Map x = new LinkedHashMap(t);
+        for (Map<String, Object> t : tickets) {
+            Map<String, Object> x = new LinkedHashMap<>(t);
             int rem = Math.max(0, num(t.get("totalQuantity"), 0) - num(t.get("registeredQuantity"), 0));
             x.put("remainingQuantity", rem);
             if (rem > 0) {
@@ -265,7 +272,7 @@ public class EventHubController {
         } else if (remaining <= 0 || !any) {
             reason = "All seats for this event are currently full.";
         }
-        Map a = new LinkedHashMap();
+        Map<String, Object> a = new LinkedHashMap<>();
         a.put("canRegister", reason == null);
         if (reason != null) {
             a.put("reason", reason);
@@ -277,20 +284,20 @@ public class EventHubController {
         return a;
     }
 
-    private List defaultFields() {
-        List f = new ArrayList();
+    private List> defaultFields() {
+        List> f = new ArrayList<>();
         f.add(field("f-name", "fullName", "Full Name", "short_text", true, 0));
         f.add(field("f-email", "email", "Email Address", "email", true, 1));
         f.add(field("f-phone", "phone", "Phone Number", "phone", true, 2));
         f.add(field("f-org", "collegeOrCompany", "College / University or Company", "short_text", false, 3));
-        Map role = field("f-role", "designation", "Role / Year of Study", "dropdown", false, 4);
+        Map<String, Object> role = field("f-role", "designation", "Role / Year of Study", "dropdown", false, 4);
         role.put("options", List.of("Student", "Software Engineer", "Product / Design", "Founder / Lead", "Researcher", "Other"));
         f.add(role);
         return f;
     }
 
-    private Map field(String id, String key, String label, String type, boolean required, int order) {
-        Map x = new LinkedHashMap();
+    private Map<String, Object> field(String id, String key, String label, String type, boolean required, int order) {
+        Map<String, Object> x = new LinkedHashMap<>();
         x.put("id", id);
         x.put("key", key);
         x.put("label", label);
@@ -300,8 +307,8 @@ public class EventHubController {
         return x;
     }
 
-    private Map defaultTheme(String name, String description) {
-        return new LinkedHashMap(Map.of(
+    private Map<String, Object> defaultTheme(String name, String description) {
+        return new LinkedHashMap<>(Map.of(
                 "template", "modern-summit",
                 "primaryColor", "#4f46e5",
                 "backgroundColor", "#ffffff",
@@ -315,8 +322,8 @@ public class EventHubController {
         ));
     }
 
-    private List defaultSections(Map e) {
-        List a = new ArrayList();
+    private List> defaultSections(Map<String, Object> e) {
+        List> a = new ArrayList<>();
         String[] types = {"about", "highlights", "schedule", "speakers", "sponsors", "venue", "faq", "contact"};
         String[] titles = {
                 "About the Event",
@@ -329,7 +336,7 @@ public class EventHubController {
                 "Contact Information"
         };
         for (int i = 0; i < types.length; i++) {
-            Map x = new LinkedHashMap();
+            Map<String, Object> x = new LinkedHashMap<>();
             x.put("id", "sec-" + types[i]);
             x.put("type", types[i]);
             x.put("title", titles[i]);
@@ -352,7 +359,7 @@ public class EventHubController {
 
     private void ensureForm(String eventId) {
         if (formsFor(eventId).isEmpty()) {
-            Map f = new LinkedHashMap();
+            Map<String, Object> f = new LinkedHashMap<>();
             f.put("_id", oid());
             f.put("eventId", eventId);
             f.put("fields", defaultFields());
@@ -370,7 +377,7 @@ public class EventHubController {
         int student = Math.max(1, (int) Math.round(cap * 0.3));
         int vip = Math.max(1, cap - general - student);
         for (Object[] a : new Object[][]{{"General Pass", general}, {"Student Pass", student}, {"VIP Pass", vip}}) {
-            Map t = new LinkedHashMap();
+            Map<String, Object> t = new LinkedHashMap<>();
             t.put("_id", oid());
             t.put("eventId", eventId);
             t.put("categoryName", a[0]);
@@ -381,7 +388,7 @@ public class EventHubController {
         }
     }
 
-    private Map createEventDoc(Map b, String organizationId, Map org) {
+    private Map<String, Object> createEventDoc(Map<String, Object> b, String organizationId, Map<String, Object> org) {
         String name = str(b.get("eventName")).trim();
         String description = str(b.get("description")).trim();
         String eventDate = str(b.get("eventDate"));
@@ -395,8 +402,8 @@ public class EventHubController {
         }
         int cap = Math.max(1, num(b.get("maximumCapacity"), 100));
         String timestamp = now();
-        Map contact = m(b.get("contactInformation"));
-        Map e = new LinkedHashMap();
+        Map<String, Object> contact = m(b.get("contactInformation"));
+        Map<String, Object> e = new LinkedHashMap<>();
         e.put("_id", oid());
         e.put("organizationId", organizationId);
         e.put("eventName", name);
@@ -431,16 +438,16 @@ public class EventHubController {
         return e;
     }
 
-    private Map enrichEvent(Map e) {
-        Map x = new LinkedHashMap(e);
-        long n = regsForEvent(str(e.get("_id"))).stream().filter(r -> "CONFIRMED".equals(r.get("status"))).count();
+    private Map<String, Object> enrichEvent(Map<String, Object> e) {
+        Map<String, Object> x = new LinkedHashMap<>(e);
+        long n = regsForEvent(str(e.get("_id"))).stream().filter(r -> "CONFIRMED".equals(m(r).get("status"))).count();
         x.put("totalRegistrations", n);
         x.put("remainingSeats", Math.max(0, num(e.get("maximumCapacity"), 0) - (int) n));
         return x;
     }
 
     private String csvCell(Object v) {
-        String x = v == null ? "" : (v instanceof List l ? ((List<?>) l).stream().map(Object::toString).collect(Collectors.joining("; ")) : String.valueOf(v));
+        String x = v == null ? "" : (v instanceof List<?> l ? l.stream().map(Object::toString).collect(Collectors.joining("; ")) : String.valueOf(v));
         x = x.replace("\r", " ").replace("\n", " ").trim();
         if (x.matches("^[=+\\-@\\t].*")) {
             x = "'" + x;
@@ -463,12 +470,12 @@ public class EventHubController {
     }
 
     @GetMapping("/health")
-    public Map health() {
+    public Map<String, Object> health() {
         return Map.of("status", "ok", "service", "EventHub Spring Boot API");
     }
 
     @PostMapping("/auth/signup")
-    public ResponseEntity signup(@RequestBody Map b) {
+    public ResponseEntity<?> signup(@RequestBody Map<String, Object> b) {
         String name = str(b.get("organizationName")).trim();
         String email = str(b.get("email")).trim().toLowerCase();
         String password = str(b.get("password"));
@@ -478,7 +485,7 @@ public class EventHubController {
         if (!mongo.find(Query.query(Criteria.where("email").is(email)), Map.class, "organizations").isEmpty()) {
             return error(HttpStatus.CONFLICT, "An organization with this email already exists.");
         }
-        Map o = new LinkedHashMap();
+        Map<String, Object> o = new LinkedHashMap<>();
         o.put("_id", oid());
         o.put("organizationName", name);
         o.put("email", email);
@@ -495,9 +502,9 @@ public class EventHubController {
     }
 
     @PostMapping("/auth/login")
-    public ResponseEntity login(@RequestBody Map b) {
+    public ResponseEntity<?> login(@RequestBody Map<String, Object> b) {
         String email = str(b.get("email")).trim().toLowerCase();
-        Map o = mongo.findOne(Query.query(Criteria.where("email").is(email)), Map.class, "organizations");
+        Map<String, Object> o = mongo.findOne(Query.query(Criteria.where("email").is(email)), Map.class, "organizations");
         if (o == null || !"ACTIVE".equals(o.get("status")) || !encoder.matches(str(b.get("password")), str(o.get("passwordHash")))) {
             return error(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
         }
@@ -508,14 +515,14 @@ public class EventHubController {
     }
 
     @GetMapping("/organizations/profile")
-    public Map profile(HttpServletRequest r) {
+    public Map<String, Object> profile(HttpServletRequest r) {
         return response("organization", orgPublic(doc("organizations", orgId(r))));
     }
 
     @PutMapping("/organizations/profile")
-    public ResponseEntity updateProfile(HttpServletRequest r, @RequestBody Map b) {
+    public ResponseEntity<?> updateProfile(HttpServletRequest r, @RequestBody Map<String, Object> b) {
         String id = orgId(r);
-        Map o = doc("organizations", id);
+        Map<String, Object> o = doc("organizations", id);
         for (String k : List.of("organizationName", "phone", "logo", "description")) {
             if (b.containsKey(k)) {
                 o.put(k, b.get(k));
@@ -527,9 +534,9 @@ public class EventHubController {
     }
 
     @PutMapping("/organizations/password")
-    public ResponseEntity changePassword(HttpServletRequest r, @RequestBody Map b) {
+    public ResponseEntity<?> changePassword(HttpServletRequest r, @RequestBody Map<String, Object> b) {
         String id = orgId(r);
-        Map o = doc("organizations", id);
+        Map<String, Object> o = doc("organizations", id);
         if (!encoder.matches(str(b.get("currentPassword")), str(o.get("passwordHash")))) {
             return error(HttpStatus.BAD_REQUEST, "Current password is incorrect.");
         }
@@ -544,13 +551,13 @@ public class EventHubController {
     }
 
     @DeleteMapping("/organizations/account")
-    public ResponseEntity deleteAccount(HttpServletRequest r, @RequestBody Map b) {
+    public ResponseEntity<?> deleteAccount(HttpServletRequest r, @RequestBody Map<String, Object> b) {
         String id = orgId(r);
-        Map o = doc("organizations", id);
+        Map<String, Object> o = doc("organizations", id);
         if (!encoder.matches(str(b.get("password")), str(o.get("passwordHash")))) {
             return error(HttpStatus.BAD_REQUEST, "Password is incorrect.");
         }
-        List ev = eventsFor(id);
+        List> ev = eventsFor(id);
         List<String> ids = ev.stream().map(x -> str(x.get("_id"))).toList();
         mongo.remove(Query.query(Criteria.where("_id").is(id)), "organizations");
         mongo.remove(Query.query(Criteria.where("organizationId").is(id)), "events");
@@ -564,29 +571,29 @@ public class EventHubController {
     }
 
     @GetMapping("/dashboard/stats")
-    public Map dashboard(HttpServletRequest r) {
+    public Map<String, Object> dashboard(HttpServletRequest r) {
         String id = orgId(r);
-        List ev = eventsFor(id);
-        List regs = regsForOrg(id);
-        long total = regs.stream().filter(x -> "CONFIRMED".equals(x.get("status"))).count();
+        List> ev = eventsFor(id);
+        List> regs = regsForOrg(id);
+        List> confirmedRegs = regs.stream().filter(q -> "CONFIRMED".equals(q.get("status"))).toList();
+        long total = confirmedRegs.size();
         String today = LocalDate.now().toString();
-        List upcoming = ev.stream().filter(e -> str(e.get("eventDate")).compareTo(today) >= 0).toList();
-        List past = ev.stream().filter(e -> str(e.get("eventDate")).compareTo(today) < 0).toList();
-        List confirmedRegs = regs.stream().filter(q -> "CONFIRMED".equals(q.get("status"))).toList();
-        Map x = new LinkedHashMap();
+        List> upcoming = ev.stream().filter(e -> str(e.get("eventDate")).compareTo(today) >= 0).toList();
+        List> past = ev.stream().filter(e -> str(e.get("eventDate")).compareTo(today) < 0).toList();
+        Map<String, Object> x = new LinkedHashMap<>();
         x.put("totalEvents", ev.size());
         x.put("activeEvents", ev.stream().filter(e -> bool(e.get("published")) && "OPEN".equals(e.get("registrationStatus"))).count());
         x.put("totalRegistrations", total);
         x.put("upcomingEventsCount", upcoming.size());
         x.put("pastEventsCount", past.size());
-        x.put("upcomingEvents", upcoming.stream().map(this::enrichEvent).limit(5).toList());
-        x.put("pastEvents", past.stream().map(this::enrichEvent).limit(5).toList());
+        x.put("upcomingEvents", upcoming.stream().map(e -> enrichEvent(e)).limit(5).toList());
+        x.put("pastEvents", past.stream().map(e -> enrichEvent(e)).limit(5).toList());
         x.put("recentRegistrations", confirmedRegs.stream()
-                .sorted(Comparator.comparing((Map a) -> str(a.get("registrationDate"))).reversed())
+                .sorted(Comparator.comparing((Map<String, Object> a) -> str(a.get("registrationDate"))).reversed())
                 .limit(8)
                 .toList());
         x.put("registrationsByDate", registrationTrend(confirmedRegs));
-        x.put("registrationsByEvent", ev.stream().map(e -> Map.of(
+        x.put("registrationsByEvent", ev.stream().map(e -> Map.<String, Object>of(
                 "eventName", str(e.get("eventName")),
                 "registrations", confirmedRegs.stream().filter(q -> str(e.get("_id")).equals(str(q.get("eventId")))).count(),
                 "capacity", num(e.get("maximumCapacity"), 0)
@@ -595,26 +602,26 @@ public class EventHubController {
     }
 
     @GetMapping("/events")
-    public Map getEvents(HttpServletRequest r) {
-        return response("events", eventsFor(orgId(r)).stream().map(this::enrichEvent).toList());
+    public Map<String, Object> getEvents(HttpServletRequest r) {
+        return response("events", eventsFor(orgId(r)).stream().map(e -> enrichEvent(e)).toList());
     }
 
     @PostMapping("/events")
-    public ResponseEntity createEvent(HttpServletRequest r, @RequestBody Map b) {
+    public ResponseEntity<?> createEvent(HttpServletRequest r, @RequestBody Map<String, Object> b) {
         String id = orgId(r);
         if (str(b.get("eventName")).trim().length() < 3
                 || str(b.get("description")).trim().length() < 10
                 || !str(b.get("eventDate")).matches("\\d{4}-\\d{2}-\\d{2}")) {
             return error(HttpStatus.BAD_REQUEST, "Event name, description, and valid event date are required.");
         }
-        Map o = doc("organizations", id);
-        Map e = createEventDoc(b, id, o);
+        Map<String, Object> o = doc("organizations", id);
+        Map<String, Object> e = createEventDoc(b, id, o);
         save("events", e);
         ensureForm(str(e.get("_id")));
-        if (b.get("initialTickets") instanceof List initial && !initial.isEmpty()) {
+        if (b.get("initialTickets") instanceof List<?> initial && !initial.isEmpty()) {
             for (Object item : initial) {
-                Map it = m(item);
-                Map t = new LinkedHashMap();
+                Map<String, Object> it = m(item);
+                Map<String, Object> t = new LinkedHashMap<>();
                 t.put("_id", oid());
                 t.put("eventId", str(e.get("_id")));
                 t.put("categoryName", str(it.getOrDefault("categoryName", "General Pass")));
@@ -630,12 +637,12 @@ public class EventHubController {
     }
 
     @GetMapping("/events/{id}")
-    public Map getEvent(HttpServletRequest r, @PathVariable String id) {
-        Map e = ownedEvent(r, id);
+    public Map<String, Object> getEvent(HttpServletRequest r, @PathVariable String id) {
+        Map<String, Object> e = ownedEvent(r, id);
         return Map.of(
                 "event", enrichEvent(e),
                 "tickets", ticketsFor(id).stream().map(t -> {
-                    Map x = new LinkedHashMap(t);
+                    Map<String, Object> x = new LinkedHashMap<>(t);
                     x.put("remainingQuantity", Math.max(0, num(t.get("totalQuantity"), 0) - num(t.get("registeredQuantity"), 0)));
                     return x;
                 }).toList()
@@ -643,8 +650,8 @@ public class EventHubController {
     }
 
     @PutMapping("/events/{id}")
-    public ResponseEntity updateEvent(HttpServletRequest r, @PathVariable String id, @RequestBody Map b) {
-        Map e = ownedEvent(r, id);
+    public ResponseEntity<?> updateEvent(HttpServletRequest r, @PathVariable String id, @RequestBody Map<String, Object> b) {
+        Map<String, Object> e = ownedEvent(r, id);
         for (String k : List.of(
                 "eventName", "description", "category", "eventDate", "startTime", "endTime",
                 "venue", "eventMode", "organizerDetails", "contactInformation", "banner", "logo",
@@ -661,7 +668,7 @@ public class EventHubController {
     }
 
     @DeleteMapping("/events/{id}")
-    public ResponseEntity deleteEvent(HttpServletRequest r, @PathVariable String id) {
+    public ResponseEntity<?> deleteEvent(HttpServletRequest r, @PathVariable String id) {
         ownedEvent(r, id);
         mongo.remove(Query.query(Criteria.where("_id").is(id)), "events");
         mongo.remove(Query.query(Criteria.where("eventId").is(id)), "registrationForms");
@@ -670,8 +677,8 @@ public class EventHubController {
         return ResponseEntity.ok(Map.of("message", "Event deleted."));
     }
 
-    private ResponseEntity lifecycle(HttpServletRequest r, String id, String status, Boolean pub) {
-        Map e = ownedEvent(r, id);
+    private ResponseEntity<?> lifecycle(HttpServletRequest r, String id, String status, Boolean pub) {
+        Map<String, Object> e = ownedEvent(r, id);
         if (status != null) {
             e.put("registrationStatus", status);
         }
@@ -684,34 +691,34 @@ public class EventHubController {
     }
 
     @PatchMapping("/events/{id}/publish")
-    public ResponseEntity publish(HttpServletRequest r, @PathVariable String id) {
+    public ResponseEntity<?> publish(HttpServletRequest r, @PathVariable String id) {
         return lifecycle(r, id, null, true);
     }
 
     @PatchMapping("/events/{id}/unpublish")
-    public ResponseEntity unpublish(HttpServletRequest r, @PathVariable String id) {
+    public ResponseEntity<?> unpublish(HttpServletRequest r, @PathVariable String id) {
         return lifecycle(r, id, null, false);
     }
 
     @PatchMapping("/events/{id}/close")
-    public ResponseEntity close(HttpServletRequest r, @PathVariable String id) {
+    public ResponseEntity<?> close(HttpServletRequest r, @PathVariable String id) {
         return lifecycle(r, id, "CLOSED", null);
     }
 
     @PatchMapping("/events/{id}/reopen")
-    public ResponseEntity reopen(HttpServletRequest r, @PathVariable String id) {
+    public ResponseEntity<?> reopen(HttpServletRequest r, @PathVariable String id) {
         return lifecycle(r, id, "OPEN", null);
     }
 
     @PatchMapping("/events/{id}/cancel")
-    public ResponseEntity cancel(HttpServletRequest r, @PathVariable String id) {
+    public ResponseEntity<?> cancel(HttpServletRequest r, @PathVariable String id) {
         return lifecycle(r, id, "CANCELLED", null);
     }
 
     @GetMapping("/events/{id}/landing-page")
-    public Map getLanding(HttpServletRequest r, @PathVariable String id) {
-        Map e = ownedEvent(r, id);
-        Map x = new LinkedHashMap();
+    public Map<String, Object> getLanding(HttpServletRequest r, @PathVariable String id) {
+        Map<String, Object> e = ownedEvent(r, id);
+        Map<String, Object> x = new LinkedHashMap<>();
         x.put("eventId", id);
         for (String k : List.of("slug", "banner", "logo", "galleryImages", "landingPageSections", "themeConfiguration")) {
             x.put(k, e.get(k));
@@ -720,9 +727,9 @@ public class EventHubController {
     }
 
     @PutMapping("/events/{id}/landing-page")
-    public ResponseEntity putLanding(HttpServletRequest r, @PathVariable String id, @RequestBody Map b) {
-        Map e = ownedEvent(r, id);
-        if (!(b.get("landingPageSections") instanceof List)) {
+    public ResponseEntity<?> putLanding(HttpServletRequest r, @PathVariable String id, @RequestBody Map<String, Object> b) {
+        Map<String, Object> e = ownedEvent(r, id);
+        if (!(b.get("landingPageSections") instanceof List<?>)) {
             return error(HttpStatus.BAD_REQUEST, "landingPageSections must be an array.");
         }
         for (String k : List.of("landingPageSections", "themeConfiguration", "banner", "logo", "galleryImages")) {
@@ -736,20 +743,20 @@ public class EventHubController {
     }
 
     @GetMapping("/events/{id}/registration-form")
-    public Map getForm(HttpServletRequest r, @PathVariable String id) {
+    public Map<String, Object> getForm(HttpServletRequest r, @PathVariable String id) {
         ownedEvent(r, id);
         ensureForm(id);
         return response("form", formsFor(id).get(0));
     }
 
     @PutMapping("/events/{id}/registration-form")
-    public ResponseEntity putForm(HttpServletRequest r, @PathVariable String id, @RequestBody Map b) {
+    public ResponseEntity<?> putForm(HttpServletRequest r, @PathVariable String id, @RequestBody Map<String, Object> b) {
         ownedEvent(r, id);
-        if (!(b.get("fields") instanceof List fields) || fields.isEmpty()) {
+        if (!(b.get("fields") instanceof List<?> fields) || fields.isEmpty()) {
             return error(HttpStatus.BAD_REQUEST, "Registration form must contain at least one field.");
         }
         ensureForm(id);
-        Map f = formsFor(id).get(0);
+        Map<String, Object> f = formsFor(id).get(0);
         f.put("fields", fields);
         f.put("updatedAt", now());
         save("registrationForms", f);
@@ -757,22 +764,22 @@ public class EventHubController {
     }
 
     @GetMapping("/events/{id}/tickets")
-    public Map getTickets(HttpServletRequest r, @PathVariable String id) {
+    public Map<String, Object> getTickets(HttpServletRequest r, @PathVariable String id) {
         ownedEvent(r, id);
         return response("tickets", ticketsFor(id).stream().map(t -> {
-            Map x = new LinkedHashMap(t);
+            Map<String, Object> x = new LinkedHashMap<>(t);
             x.put("remainingQuantity", Math.max(0, num(t.get("totalQuantity"), 0) - num(t.get("registeredQuantity"), 0)));
             return x;
         }).toList());
     }
 
     @PostMapping("/events/{id}/tickets")
-    public ResponseEntity addTicket(HttpServletRequest r, @PathVariable String id, @RequestBody Map b) {
+    public ResponseEntity<?> addTicket(HttpServletRequest r, @PathVariable String id, @RequestBody Map<String, Object> b) {
         ownedEvent(r, id);
         if (str(b.get("categoryName")).trim().length() < 2 || num(b.get("totalQuantity"), 0) < 1) {
             return error(HttpStatus.BAD_REQUEST, "Ticket category name and quantity are required.");
         }
-        Map t = new LinkedHashMap();
+        Map<String, Object> t = new LinkedHashMap<>();
         t.put("_id", oid());
         t.put("eventId", id);
         t.put("categoryName", str(b.get("categoryName")).trim());
@@ -785,8 +792,8 @@ public class EventHubController {
     }
 
     @PutMapping("/tickets/{ticketId}")
-    public ResponseEntity updateTicket(HttpServletRequest r, @PathVariable String ticketId, @RequestBody Map b) {
-        Map t = doc("ticketCategories", ticketId);
+    public ResponseEntity<?> updateTicket(HttpServletRequest r, @PathVariable String ticketId, @RequestBody Map<String, Object> b) {
+        Map<String, Object> t = doc("ticketCategories", ticketId);
         if (t == null) {
             return error(HttpStatus.NOT_FOUND, "Ticket category not found.");
         }
@@ -804,8 +811,8 @@ public class EventHubController {
     }
 
     @DeleteMapping("/tickets/{ticketId}")
-    public ResponseEntity deleteTicket(HttpServletRequest r, @PathVariable String ticketId) {
-        Map t = doc("ticketCategories", ticketId);
+    public ResponseEntity<?> deleteTicket(HttpServletRequest r, @PathVariable String ticketId) {
+        Map<String, Object> t = doc("ticketCategories", ticketId);
         if (t == null) {
             return error(HttpStatus.NOT_FOUND, "Ticket category not found.");
         }
@@ -814,9 +821,9 @@ public class EventHubController {
         return ResponseEntity.ok(Map.of("message", "Ticket category deleted."));
     }
 
-    private List registrationTrend(List registrations) {
-        Map<String, Long> counts = new TreeMap();
-        for (Map r : registrations) {
+    private List> registrationTrend(List> registrations) {
+        Map<String, Long> counts = new TreeMap<>();
+        for (Map<String, Object> r : registrations) {
             String d = str(r.get("registrationDate"));
             if (d.length() >= 10) {
                 String day = d.substring(0, 10);
@@ -824,19 +831,19 @@ public class EventHubController {
             }
         }
         return counts.entrySet().stream()
-                .map(e -> Map.of("date", e.getKey(), "count", e.getValue()))
+                .map(e -> Map.<String, Object>of("date", e.getKey(), "count", e.getValue()))
                 .toList();
     }
 
     @GetMapping("/events/{id}/stats")
-    public Map eventStats(HttpServletRequest r, @PathVariable String id) {
-        Map e = ownedEvent(r, id);
-        List ts = ticketsFor(id);
-        List rs = regsForEvent(id);
-        List confirmed = rs.stream().filter(x -> "CONFIRMED".equals(x.get("status"))).toList();
+    public Map<String, Object> eventStats(HttpServletRequest r, @PathVariable String id) {
+        Map<String, Object> e = ownedEvent(r, id);
+        List> ts = ticketsFor(id);
+        List> rs = regsForEvent(id);
+        List> confirmed = rs.stream().filter(x -> "CONFIRMED".equals(x.get("status"))).toList();
         long count = confirmed.size();
-        Map a = availability(e, ts, count);
-        List by = ts.stream().map(t -> Map.of(
+        Map<String, Object> a = availability(e, ts, count);
+        List> by = ts.stream().map(t -> Map.<String, Object>of(
                 "ticketCategoryId", str(t.get("_id")),
                 "categoryName", str(t.get("categoryName")),
                 "totalQuantity", num(t.get("totalQuantity"), 0),
@@ -853,18 +860,18 @@ public class EventHubController {
     }
 
     @GetMapping("/events/{id}/participants")
-    public Map eventParticipants(HttpServletRequest r, @PathVariable String id, @RequestParam Map<String, String> q) {
+    public Map<String, Object> eventParticipants(HttpServletRequest r, @PathVariable String id, @RequestParam Map<String, String> q) {
         ownedEvent(r, id);
         return participantPage(regsForEvent(id), q);
     }
 
     @GetMapping("/participants")
-    public Map participants(HttpServletRequest r, @RequestParam Map<String, String> q) {
+    public Map<String, Object> participants(HttpServletRequest r, @RequestParam Map<String, String> q) {
         String org = orgId(r);
         return participantPage(regsForOrg(org), q);
     }
 
-    private Map participantPage(List list, Map<String, String> q) {
+    private Map<String, Object> participantPage(List> list, Map<String, String> q) {
         String search = q.getOrDefault("search", "").toLowerCase();
         String category = q.getOrDefault("ticketCategoryId", q.getOrDefault("category", ""));
         String eventId = q.getOrDefault("eventId", "");
@@ -872,7 +879,7 @@ public class EventHubController {
         int page = Math.max(1, num(q.get("page"), 1));
         int limit = Math.min(100, Math.max(5, num(q.get("limit"), 20)));
 
-        List f = list.stream()
+        List> f = list.stream()
                 .filter(x -> eventId.isBlank() || eventId.equals(str(x.get("eventId"))))
                 .filter(x -> category.isBlank() || category.equals(str(x.get("ticketCategoryId"))))
                 .filter(x -> q.getOrDefault("dateFrom", "").isBlank()
@@ -886,7 +893,7 @@ public class EventHubController {
                         || str(x.get("participantEmail")).toLowerCase().contains(search)
                         || str(x.get("participantPhone")).toLowerCase().contains(search)
                         || str(x.get("registrationId")).toLowerCase().contains(search))
-                .sorted(Comparator.comparing((Map x) -> str(x.get("registrationDate"))).reversed())
+                .sorted(Comparator.comparing((Map<String, Object> x) -> str(x.get("registrationDate"))).reversed())
                 .toList();
 
         int from = Math.min(f.size(), (page - 1) * limit);
@@ -901,9 +908,9 @@ public class EventHubController {
     }
 
     @GetMapping("/participants/{id}")
-    public ResponseEntity participant(HttpServletRequest r, @PathVariable String id) {
+    public ResponseEntity<?> participant(HttpServletRequest r, @PathVariable String id) {
         String org = orgId(r);
-        Map x = doc("registrations", id);
+        Map<String, Object> x = doc("registrations", id);
         if (x == null || !org.equals(str(x.get("organizationId")))) {
             return error(HttpStatus.NOT_FOUND, "Participant not found.");
         }
@@ -913,9 +920,9 @@ public class EventHubController {
     @GetMapping("/events/{id}/participants/export")
     public ResponseEntity<byte[]> export(HttpServletRequest r, @PathVariable String id) {
         ownedEvent(r, id);
-        List rs = regsForEvent(id);
+        List> rs = regsForEvent(id);
         StringBuilder b = new StringBuilder("Registration ID,Name,Email,Phone,Ticket Category,Registration Date,Status\n");
-        for (Map x : rs) {
+        for (Map<String, Object> x : rs) {
             b.append(csvCell(x.get("registrationId"))).append(',')
                     .append(csvCell(x.get("participantName"))).append(',')
                     .append(csvCell(x.get("participantEmail"))).append(',')
@@ -931,23 +938,23 @@ public class EventHubController {
     }
 
     @GetMapping("/public/events")
-    public Map publicEvents(
+    public Map<String, Object> publicEvents(
             @RequestParam(defaultValue = "") String search,
             @RequestParam(defaultValue = "ALL") String mode
     ) {
-        List allEvents = all(
+        List> allEvents = all(
                 "events",
                 Query.query(Criteria.where("published").is(true).and("takenDownByAdmin").ne(true))
         );
-        List ev = new ArrayList();
-        for (Map e : allEvents) {
-            Map o = doc("organizations", str(e.get("organizationId")));
+        List> ev = new ArrayList<>();
+        for (Map<String, Object> e : allEvents) {
+            Map<String, Object> o = doc("organizations", str(e.get("organizationId")));
             if (o == null || !"ACTIVE".equals(o.get("status"))) {
                 continue;
             }
-            long n = regsForEvent(str(e.get("_id"))).stream().filter(x -> "CONFIRMED".equals(x.get("status"))).count();
-            Map a = availability(e, ticketsFor(str(e.get("_id"))), n);
-            Map x = new LinkedHashMap();
+            long n = regsForEvent(str(e.get("_id"))).stream().filter(x -> "CONFIRMED".equals(m(x).get("status"))).count();
+            Map<String, Object> a = availability(e, ticketsFor(str(e.get("_id"))), n);
+            Map<String, Object> x = new LinkedHashMap<>();
             for (String k : List.of(
                     "_id", "eventName", "slug", "description", "category", "eventDate",
                     "startTime", "endTime", "venue", "eventMode", "banner", "logo", "registrationStatus"
@@ -961,10 +968,10 @@ public class EventHubController {
             ev.add(x);
         }
         String s = search.toLowerCase();
-        List filtered = ev.stream()
+        List> filtered = ev.stream()
                 .filter(e -> s.isBlank() || e.values().stream().anyMatch(v -> str(v).toLowerCase().contains(s)))
                 .toList();
-        Map counts = new LinkedHashMap();
+        Map<String, Object> counts = new LinkedHashMap<>();
         counts.put("ALL", filtered.size());
         for (String md : List.of("OFFLINE", "HYBRID", "ONLINE")) {
             counts.put(md, filtered.stream().filter(e -> md.equals(e.get("eventMode"))).count());
@@ -981,19 +988,19 @@ public class EventHubController {
     }
 
     @GetMapping("/public/events/{slug}")
-    public ResponseEntity publicEvent(@PathVariable String slug) {
-        Map e = mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events");
+    public ResponseEntity<?> publicEvent(@PathVariable String slug) {
+        Map<String, Object> e = mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events");
         if (e == null || !bool(e.get("published")) || bool(e.get("takenDownByAdmin"))) {
             return error(HttpStatus.NOT_FOUND, "This event page is not available or has not been published yet.");
         }
-        Map o = doc("organizations", str(e.get("organizationId")));
+        Map<String, Object> o = doc("organizations", str(e.get("organizationId")));
         if (o == null || !"ACTIVE".equals(o.get("status"))) {
             return error(HttpStatus.NOT_FOUND, "This event is currently unavailable.");
         }
-        List r = regsForEvent(str(e.get("_id")));
+        List> r = regsForEvent(str(e.get("_id")));
         long n = r.stream().filter(x -> "CONFIRMED".equals(x.get("status"))).count();
         ensureForm(str(e.get("_id")));
-        Map form = formsFor(str(e.get("_id"))).get(0);
+        Map<String, Object> form = formsFor(str(e.get("_id"))).get(0);
         return ResponseEntity.ok(Map.of(
                 "event", e,
                 "organization", Map.of(
@@ -1007,8 +1014,8 @@ public class EventHubController {
     }
 
     @GetMapping("/public/events/{slug}/availability")
-    public ResponseEntity publicAvailability(@PathVariable String slug) {
-        Map e = mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events");
+    public ResponseEntity<?> publicAvailability(@PathVariable String slug) {
+        Map<String, Object> e = mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events");
         if (e == null) {
             return error(HttpStatus.NOT_FOUND, "Event not found.");
         }
@@ -1017,35 +1024,36 @@ public class EventHubController {
     }
 
     @PostMapping("/public/events/{slug}/register")
-    public ResponseEntity register(@PathVariable String slug, @RequestBody Map b) {
-        Map e = mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events");
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<?> register(@PathVariable String slug, @RequestBody Map<String, Object> b) {
+        Map<String, Object> e = mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events");
         if (e == null || !bool(e.get("published")) || bool(e.get("takenDownByAdmin"))) {
             return error(HttpStatus.NOT_FOUND, "This event is not open for public registration.");
         }
-        Map o = doc("organizations", str(e.get("organizationId")));
+        Map<String, Object> o = doc("organizations", str(e.get("organizationId")));
         if (o == null || !"ACTIVE".equals(o.get("status"))) {
             return error(HttpStatus.NOT_FOUND, "Event organization is currently unavailable.");
         }
         String eid = str(e.get("_id"));
         String ticketId = str(b.get("ticketCategoryId"));
         long existingCount = regsForEvent(eid).stream().filter(x -> "CONFIRMED".equals(x.get("status"))).count();
-        Map currentAvailability = availability(e, ticketsFor(eid), existingCount);
+        Map<String, Object> currentAvailability = availability(e, ticketsFor(eid), existingCount);
         if (!Boolean.TRUE.equals(currentAvailability.get("canRegister"))) {
             return error(HttpStatus.CONFLICT, str(currentAvailability.get("reason")));
         }
         ensureForm(eid);
-        Map form = formsFor(eid).get(0);
-        Map details = m(b.get("participantDetails"));
-        List fields = (List) form.get("fields");
-        Map clean = new LinkedHashMap();
-        Map errors = new LinkedHashMap();
+        Map<String, Object> form = formsFor(eid).get(0);
+        Map<String, Object> details = m(b.get("participantDetails"));
+        List> fields = ((List<?>) form.get("fields")).stream().map(this::m).toList();
+        Map<String, Object> clean = new LinkedHashMap<>();
+        Map<String, Object> errors = new LinkedHashMap<>();
 
-        for (Map f : fields) {
+        for (Map<String, Object> f : fields) {
             String key = str(f.get("key"));
             String type = str(f.get("type"));
             String label = str(f.get("label"));
             Object val = details.get(key);
-            boolean empty = val == null || str(val).isBlank() || (val instanceof List && ((List) val).isEmpty());
+            boolean empty = val == null || str(val).isBlank() || (val instanceof List<?> l && l.isEmpty());
             if (bool(f.get("required")) && empty) {
                 errors.put(key, label + " is required.");
                 continue;
@@ -1059,7 +1067,7 @@ public class EventHubController {
                 errors.put(key, "Please enter a valid email address for " + label + ".");
             } else if (type.equals("phone") && !v.matches("^[+]?[0-9\\s\\-().]{7,20}$")) {
                 errors.put(key, "Please enter a valid phone number for " + label + ".");
-            } else if (List.of("dropdown", "radio").contains(type) && f.get("options") instanceof List && !((List) f.get("options")).contains(v)) {
+            } else if (List.of("dropdown", "radio").contains(type) && f.get("options") instanceof List<?> opts && !opts.contains(v)) {
                 errors.put(key, "Please choose a valid option for " + label + ".");
             } else if (type.equals("number")) {
                 try {
@@ -1130,7 +1138,7 @@ public class EventHubController {
             return error(HttpStatus.CONFLICT, "All seats for this event are currently full.");
         }
 
-        Map t = doc("ticketCategories", ticketId);
+        Map<String, Object> t = doc("ticketCategories", ticketId);
         if (t == null || !eid.equals(str(t.get("eventId")))) {
             mongo.updateFirst(Query.query(Criteria.where("_id").is(eid)), new Update().inc("reservedCount", -1), "events");
             return error(HttpStatus.BAD_REQUEST, "Invalid ticket category.");
@@ -1154,7 +1162,7 @@ public class EventHubController {
             return error(HttpStatus.CONFLICT, "Ticket availability changed. Please try again.");
         }
 
-        Map reg = new LinkedHashMap();
+        Map<String, Object> reg = new LinkedHashMap<>();
         reg.put("_id", oid());
         reg.put("registrationId", "EVH-" + LocalDate.now().getYear() + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
         reg.put("eventId", eid);
@@ -1172,7 +1180,7 @@ public class EventHubController {
         reg.put("qrCodeDataUrl", qrDataUrl("EventHub Registration: " + reg.get("registrationId") + " | Event: " + slug + " | Ticket: " + t.get("categoryName") + " | Attendee: " + name));
         save("registrations", reg);
 
-        Map delivery = emailService.send(
+        Map<String, Object> delivery = emailService.send(
                 email, name, str(reg.get("registrationId")), str(e.get("eventName")),
                 str(e.get("eventDate")), str(e.get("startTime")), str(e.get("endTime")),
                 str(e.get("venue")), str(t.get("categoryName")), str(m(e.get("contactInformation")).get("email"))
@@ -1190,7 +1198,7 @@ public class EventHubController {
     }
 
     @GetMapping("/admin/status")
-    public Map adminStatus() {
+    public Map<String, Object> adminStatus() {
         long count = mongo.count(new Query(), "admins");
         return Map.of(
                 "needsBootstrap", envAdminEmail.isBlank() && count == 0,
@@ -1199,7 +1207,7 @@ public class EventHubController {
     }
 
     @PostMapping("/admin/bootstrap")
-    public ResponseEntity adminBootstrap(@RequestBody Map b) {
+    public ResponseEntity<?> adminBootstrap(@RequestBody Map<String, Object> b) {
         if (!envAdminEmail.isBlank() || mongo.count(new Query(), "admins") > 0) {
             return error(HttpStatus.FORBIDDEN, "Platform administrator has already been initialized.");
         }
@@ -1208,7 +1216,7 @@ public class EventHubController {
         if (!validEmail(email) || password.length() < 8 || str(b.get("name")).length() < 2) {
             return error(HttpStatus.BAD_REQUEST, "Name, valid email, and password (8+ characters) are required.");
         }
-        Map a = new LinkedHashMap();
+        Map<String, Object> a = new LinkedHashMap<>();
         a.put("_id", oid());
         a.put("name", b.get("name"));
         a.put("email", email);
@@ -1223,19 +1231,19 @@ public class EventHubController {
         ));
     }
 
-    private Map adminPublic(Map a) {
-        Map x = new LinkedHashMap(a);
+    private Map<String, Object> adminPublic(Map<String, Object> a) {
+        Map<String, Object> x = new LinkedHashMap<>(a);
         x.remove("passwordHash");
         return x;
     }
 
     @PostMapping("/admin/login")
-    public ResponseEntity adminLogin(@RequestBody Map b) {
+    public ResponseEntity<?> adminLogin(@RequestBody Map<String, Object> b) {
         String email = str(b.get("email")).toLowerCase();
         String password = str(b.get("password"));
         if (!envAdminEmail.isBlank()) {
             if (email.equals(envAdminEmail.toLowerCase()) && password.equals(envAdminPassword)) {
-                Map a = Map.of(
+                Map<String, Object> a = Map.of(
                         "_id", "env-admin",
                         "name", "Platform Administrator",
                         "email", email,
@@ -1247,7 +1255,7 @@ public class EventHubController {
             }
             return error(HttpStatus.UNAUTHORIZED, "Invalid administrator credentials.");
         }
-        Map a = mongo.findOne(Query.query(Criteria.where("email").is(email)), Map.class, "admins");
+        Map<String, Object> a = mongo.findOne(Query.query(Criteria.where("email").is(email)), Map.class, "admins");
         if (a == null || !bool(a.get("active")) || !encoder.matches(password, str(a.get("passwordHash")))) {
             return error(HttpStatus.UNAUTHORIZED, "Invalid administrator credentials.");
         }
@@ -1258,11 +1266,11 @@ public class EventHubController {
     }
 
     @GetMapping("/admin/stats")
-    public Map adminStats(HttpServletRequest r) {
+    public Map<String, Object> adminStats(HttpServletRequest r) {
         principal(r, "ADMIN");
-        List o = all("organizations", new Query());
-        List e = all("events", new Query());
-        List regs = all("registrations", new Query());
+        List> o = all("organizations", new Query());
+        List> e = all("events", new Query());
+        List> regs = all("registrations", new Query());
         return Map.of(
                 "totalOrganizations", o.size(),
                 "activeOrganizations", o.stream().filter(x -> "ACTIVE".equals(x.get("status"))).count(),
@@ -1274,19 +1282,19 @@ public class EventHubController {
     }
 
     @GetMapping("/admin/organizations")
-    public Map adminOrgs(HttpServletRequest r) {
+    public Map<String, Object> adminOrgs(HttpServletRequest r) {
         principal(r, "ADMIN");
         return response("organizations", all("organizations", new Query()).stream().map(this::orgPublic).toList());
     }
 
     @PostMapping("/admin/organizations")
-    public ResponseEntity adminCreateOrg(HttpServletRequest r, @RequestBody Map b) {
+    public ResponseEntity<?> adminCreateOrg(HttpServletRequest r, @RequestBody Map<String, Object> b) {
         principal(r, "ADMIN");
         String email = str(b.get("email")).toLowerCase();
         if (!validEmail(email) || str(b.get("password")).length() < 8) {
             return error(HttpStatus.BAD_REQUEST, "Valid email and password (8+ characters) are required.");
         }
-        Map o = new LinkedHashMap(b);
+        Map<String, Object> o = new LinkedHashMap<>(b);
         o.remove("password");
         o.put("_id", oid());
         o.put("email", email);
@@ -1299,9 +1307,9 @@ public class EventHubController {
     }
 
     @PatchMapping("/admin/organizations/{id}/status")
-    public ResponseEntity adminOrgStatus(HttpServletRequest r, @PathVariable String id, @RequestBody Map b) {
+    public ResponseEntity<?> adminOrgStatus(HttpServletRequest r, @PathVariable String id, @RequestBody Map<String, Object> b) {
         principal(r, "ADMIN");
-        Map o = doc("organizations", id);
+        Map<String, Object> o = doc("organizations", id);
         if (o == null) {
             return error(HttpStatus.NOT_FOUND, "Organization not found.");
         }
@@ -1312,9 +1320,9 @@ public class EventHubController {
     }
 
     @DeleteMapping("/admin/organizations/{id}")
-    public ResponseEntity adminDeleteOrg(HttpServletRequest r, @PathVariable String id) {
+    public ResponseEntity<?> adminDeleteOrg(HttpServletRequest r, @PathVariable String id) {
         principal(r, "ADMIN");
-        List ev = eventsFor(id);
+        List> ev = eventsFor(id);
         List<String> ids = ev.stream().map(x -> str(x.get("_id"))).toList();
         mongo.remove(Query.query(Criteria.where("_id").is(id)), "organizations");
         mongo.remove(Query.query(Criteria.where("organizationId").is(id)), "events");
@@ -1328,14 +1336,14 @@ public class EventHubController {
     }
 
     @GetMapping("/admin/events")
-    public Map adminEvents(HttpServletRequest r) {
+    public Map<String, Object> adminEvents(HttpServletRequest r) {
         principal(r, "ADMIN");
-        List result = all("events", new Query())
+        List> result = all("events", new Query())
                 .stream()
-                .map(this::enrichEvent)
+                .map(e -> enrichEvent(e))
                 .collect(Collectors.toList());
-        for (Map e : result) {
-            Map o = doc("organizations", str(e.get("organizationId")));
+        for (Map<String, Object> e : result) {
+            Map<String, Object> o = doc("organizations", str(e.get("organizationId")));
             if (o != null) {
                 e.put("organizationName", o.get("organizationName"));
             }
@@ -1344,9 +1352,9 @@ public class EventHubController {
     }
 
     @PatchMapping("/admin/events/{id}/takedown")
-    public ResponseEntity takedown(HttpServletRequest r, @PathVariable String id, @RequestBody Map b) {
+    public ResponseEntity<?> takedown(HttpServletRequest r, @PathVariable String id, @RequestBody Map<String, Object> b) {
         principal(r, "ADMIN");
-        Map e = doc("events", id);
+        Map<String, Object> e = doc("events", id);
         if (e == null) {
             return error(HttpStatus.NOT_FOUND, "Event not found.");
         }
@@ -1359,14 +1367,14 @@ public class EventHubController {
     }
 
     @PostMapping("/admin/events")
-    public ResponseEntity adminEventCreate(HttpServletRequest r, @RequestBody Map b) {
+    public ResponseEntity<?> adminEventCreate(HttpServletRequest r, @RequestBody Map<String, Object> b) {
         principal(r, "ADMIN");
         String hostOrgId = str(b.get("organizationId")).trim();
-        Map o = doc("organizations", hostOrgId);
+        Map<String, Object> o = doc("organizations", hostOrgId);
         if (o == null) {
             return error(HttpStatus.BAD_REQUEST, "Please select a valid host organization.");
         }
-        Map e = createEventDoc(b, hostOrgId, o);
+        Map<String, Object> e = createEventDoc(b, hostOrgId, o);
         save("events", e);
         ensureForm(str(e.get("_id")));
         ensureDefaultTickets(str(e.get("_id")), num(e.get("maximumCapacity"), 100));
@@ -1374,7 +1382,7 @@ public class EventHubController {
     }
 
     @DeleteMapping("/admin/events/{id}")
-    public ResponseEntity adminDeleteEvent(HttpServletRequest r, @PathVariable String id) {
+    public ResponseEntity<?> adminDeleteEvent(HttpServletRequest r, @PathVariable String id) {
         principal(r, "ADMIN");
         mongo.remove(Query.query(Criteria.where("_id").is(id)), "events");
         mongo.remove(Query.query(Criteria.where("eventId").is(id)), "registrationForms");
@@ -1384,7 +1392,7 @@ public class EventHubController {
     }
 
     @PostMapping({"/uploads", "/public/uploads"})
-    public ResponseEntity upload(@RequestBody Map b, HttpServletRequest r) {
+    public ResponseEntity<?> upload(@RequestBody Map<String, Object> b, HttpServletRequest r) {
         boolean publicUpload = r.getRequestURI().endsWith("/public/uploads");
         String organizationId = publicUpload ? null : orgId(r);
         String path = str(b.get("dataUrl"));
@@ -1399,14 +1407,14 @@ public class EventHubController {
             }
             String contentType = matcher.group(1);
             String folder = publicUpload ? "eventhub/public" : "eventhub/organizations/" + organizationId;
-            Map uploaded = cloudinaryStorage.upload(bytes, contentType, folder);
+            Map<String, Object> uploaded = m(cloudinaryStorage.upload(bytes, contentType, folder));
             String secureUrl = str(uploaded.get("secure_url"));
             String publicId = str(uploaded.get("public_id"));
             String resourceType = str(uploaded.get("resource_type"));
             if (secureUrl.isBlank() || publicId.isBlank()) {
                 return error(HttpStatus.BAD_GATEWAY, "Cloudinary did not return a valid asset URL.");
             }
-            Map asset = new LinkedHashMap();
+            Map<String, Object> asset = new LinkedHashMap<>();
             asset.put("_id", oid());
             asset.put("publicId", publicId);
             asset.put("url", secureUrl);
@@ -1427,9 +1435,9 @@ public class EventHubController {
     }
 
     @DeleteMapping("/uploads")
-    public ResponseEntity deleteUpload(@RequestParam String publicId, HttpServletRequest r) {
+    public ResponseEntity<?> deleteUpload(@RequestParam String publicId, HttpServletRequest r) {
         String organizationId = orgId(r);
-        Map asset = mongo.findOne(
+        Map<String, Object> asset = mongo.findOne(
                 Query.query(Criteria.where("publicId").is(publicId).and("organizationId").is(organizationId)),
                 Map.class,
                 "mediaAssets"
