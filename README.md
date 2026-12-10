@@ -1,212 +1,464 @@
-# EventHub — Event Management & Registration Platform
+# EventHUB – Event Management & Registration Platform
 
-EventHub lets organizations create event websites, customize landing pages, build registration forms, manage free ticket categories, and export participant lists.
+EventHUB is a full-stack event management and registration platform that helps organizations create, customize, publish, and manage events. It provides event landing pages, dynamic registration forms, free ticket categories, participant management, QR code generation, and email confirmations.
 
-## Technology stack
+Organizations can manage multiple events from a single dashboard, while participants can discover events and register through public event pages.
 
-| Layer | Technology |
-|---|---|
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS, React Router |
-| Backend | Java 21, Spring Boot 3.4, Spring Web, Spring Security, Spring Data MongoDB |
-| Authentication | JWT + BCrypt password hashing |
-| Database | MongoDB / MongoDB Atlas |
-| Email | Spring Boot JavaMailSender (optional SMTP) |
-| QR | ZXing |
-| Deployment | Vercel (frontend), Render (backend), MongoDB Atlas |
+## Live Demo
 
-The frontend remains React + TypeScript. The previous Express/Node.js API has been removed and replaced by the `backend/` Spring Boot Maven application.
+- **Frontend:** `https://eventhub-euipf1srw-david-dhawans-projects.vercel.app/`
+- **Backend API:** `https://addon-event-management-platform.onrender.com`
+  
+## Demo Credentials
 
-## Repository structure
+### Admin Account
 
-```text
-eventhub/
-├── src/                         # React + TypeScript frontend
-├── public/                      # Public frontend assets (if present)
-├── backend/
-│   ├── src/main/java/com/eventhub/
-│   ├── src/main/resources/application.properties
-│   ├── pom.xml
-│   └── Dockerfile
-├── package.json                 # Frontend dependencies and scripts only
-├── .env.example
-└── README.md
-```
+- **Email:** `ace876@gmail.com`
+- **Password:** `Ace@1234`
+
+### Organization Account
+
+Create a new organization account using the Sign Up page.
+
+> These are demo credentials for assignment evaluation. Configure the admin account securely through backend environment variables. Never commit real production passwords or secrets to GitHub.
+
+---
 
 ## Features
 
-- Organization signup, login, profile/password management and account deletion.
-- Organization data isolation on authenticated API endpoints.
-- Event create, edit, delete, publish, unpublish, close, reopen and cancel.
-- Landing page section/theme configuration.
-- Dynamic registration form fields and server-side validation.
-- Free ticket categories and MongoDB atomic seat reservation using conditional updates.
-- Public event pages and registration without visitor login.
-- Unique registration IDs and QR code data URLs.
-- Participant lists, search, pagination and CSV export.
-- Admin bootstrap/login, organization activation/deactivation, event moderation and platform totals.
-- Optional SMTP registration confirmation email; registration remains saved if SMTP is not configured or delivery fails.
-- Image/document upload endpoint stores files under `uploads/`.
+### 1. Organization Authentication
+- Organization registration and login.
+- Secure JWT-based authentication.
+- Password hashing using BCrypt.
+- Organization profile management.
+- Change password functionality.
+- Organization account deletion.
+- Protected organization dashboard.
+- Organization-level data isolation.
 
-## MongoDB collections
+### 2. Organization Dashboard
+- View organization information.
+- View total events.
+- View published and draft events.
+- View registration statistics.
+- Manage multiple events.
+- Access event management tools.
 
-1. `organizations` — organization profile, status and BCrypt password hash.
-2. `events` — event data, landing page sections, theme and capacity.
-3. `registrationForms` — event-specific dynamic fields.
-4. `ticketCategories` — free ticket types and registered quantities.
-5. `registrations` — attendee details, ticket choice, registration ID and QR data URL.
-6. `admins` — platform administrator accounts.
+### 3. Event Management
+- Create new events.
+- View event details.
+- Edit existing events.
+- Delete events.
+- Publish and unpublish events.
+- Close and reopen registrations.
+- Cancel events.
+- Manage event information and settings.
 
-Indexes are created at backend startup for organization/admin email, event slug, event ownership, event form, ticket event, registration ID and registration lookups.
+### 4. Event Landing Page Builder
+- Customize event landing pages.
+- Add and manage page sections.
+- Update event descriptions.
+- Add images and other content.
+- Upload images using Cloudinary.
+- Create public-facing event pages.
 
-## Local setup
+### 5. Dynamic Registration Form Builder
+- Create custom registration forms.
+- Add different form fields.
+- Configure field labels.
+- Set required and optional fields.
+- Collect participant information.
+- Store registration answers.
 
-### Requirements
+### 6. Free Ticket Categories
+- Create multiple ticket categories.
+- Set ticket category names.
+- Configure ticket capacity.
+- Manage available tickets.
+- Track registration counts.
+- Prevent registrations beyond available capacity.
 
-- Node.js 20+ and npm
-- Java 21
-- Maven 3.9+
-- MongoDB local instance or MongoDB Atlas connection string
+### 7. Public Event Registration
+- Public event pages.
+- Participant registration without organization login.
+- Dynamic registration form.
+- Ticket category selection.
+- Unique registration IDs.
+- Registration confirmation.
+- QR code generation.
+- Email confirmation when SMTP is configured.
 
-### 1. Configure environment
+### 8. Participant Management
+- View registered participants.
+- Search participants.
+- Filter registrations.
+- Paginated participant listing.
+- View participant details.
+- Export participant data to CSV.
+- Access registration information.
 
-Copy `.env.example` to `.env` as a reference. Spring Boot does not automatically read a root `.env` file. Set backend variables in your terminal or IDE Run Configuration.
+### 9. Admin Dashboard
+- Secure admin login.
+- View registered organizations.
+- Manage organizations.
+- Activate and deactivate organizations.
+- View and moderate events.
+- View platform statistics.
 
-PowerShell example:
+### 10. Email Notifications
+- Registration confirmation emails.
+- Configurable SMTP integration.
+- Email sending through Spring JavaMailSender.
+- Registration data remains saved even if email delivery fails or SMTP is not configured.
 
-```powershell
-$env:MONGODB_URI="mongodb://localhost:27017/eventhub"
-$env:JWT_SECRET="replace-this-with-a-random-secret-at-least-32-characters"
-$env:FRONTEND_URL="http://localhost:5173"
+### 11. File Upload
+- Cloudinary integration.
+- Upload event images.
+- Store uploaded media URLs.
+- Use uploaded images on event landing pages.
+
+---
+
+## Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, TypeScript |
+| Build Tool | Vite |
+| Styling | Tailwind CSS |
+| Routing | React Router |
+| HTTP Client | Axios |
+| Backend | Java 21 |
+| Framework | Spring Boot 3.4 |
+| Backend APIs | Spring Web |
+| Security | Spring Security, JWT |
+| Password Encryption | BCrypt |
+| Database | MongoDB |
+| Database Integration | Spring Data MongoDB |
+| Email | JavaMailSender |
+| QR Code | ZXing |
+| File Storage | Cloudinary |
+| Deployment | Vercel, Render |
+
+---
+
+## Project Structure
+
+```text
+EventHUB/
+│
+├── backend/
+│   ├── src/
+│   │   └── main/
+│   │       ├── java/
+│   │       │   └── com/eventhub/
+│   │       │       ├── config/
+│   │       │       ├── controller/
+│   │       │       ├── dto/
+│   │       │       ├── model/
+│   │       │       ├── repository/
+│   │       │       ├── security/
+│   │       │       ├── service/
+│   │       │       └── EventHubApplication.java
+│   │       └── resources/
+│   │           └── application.properties
+│   ├── pom.xml
+│   └── Dockerfile
+│
+├── src/
+│   ├── components/
+│   ├── pages/
+│   ├── context/
+│   ├── services/
+│   ├── assets/
+│   ├── App.tsx
+│   └── main.tsx
+│
+├── public/
+├── .env.example
+├── package.json
+└── README.md
 ```
 
-For production, always set a unique strong `JWT_SECRET`. Never commit `.env` or real credentials.
+---
 
-### 2. Start the backend
+## Prerequisites
 
-```powershell
+Install the following before running the project locally:
+
+- Java JDK 21
+- Maven 3.9+
+- Node.js 20+
+- npm
+- MongoDB local installation or MongoDB Atlas account
+- Git
+
+Node.js is used for the React frontend development and build process. The backend API and business logic are implemented in Java Spring Boot.
+
+---
+
+## Installation and Local Setup
+
+### 1. Clone the Repository
+
+```bash
+git clone YOUR_GITHUB_REPOSITORY_URL
+cd EventHUB
+```
+
+### 2. Backend Setup
+
+Open the backend directory:
+
+```bash
 cd backend
+```
+
+Configure the environment variables before starting the backend.
+
+Build the project:
+
+```bash
+mvn clean package -DskipTests
+```
+
+Run the application:
+
+```bash
 mvn spring-boot:run
 ```
 
-The API runs at `http://localhost:8080`. Health check: `http://localhost:8080/api/health`.
+Backend runs at:
 
-### 3. Start the frontend
+```text
+http://localhost:8080
+```
 
-Open a second terminal in the repository root:
+### 3. Frontend Setup
 
-```powershell
+Open a new terminal:
+
+```bash
+cd EventHUB
+```
+
+Install dependencies:
+
+```bash
 npm install
-$env:VITE_API_BASE_URL="http://localhost:8080/api"
+```
+
+Configure the frontend environment:
+
+```env
+VITE_API_BASE_URL=http://localhost:8080/api
+```
+
+Start the frontend:
+
+```bash
 npm run dev
 ```
 
-Vite prints the local frontend URL (normally `http://localhost:5173`).
+Frontend runs at:
 
-### 4. Build
-
-Frontend:
-
-```bash
-npm run build
+```text
+http://localhost:5173
 ```
 
-Backend:
+---
 
-```bash
-cd backend
-mvn clean package
-```
+## Environment Variables
 
-## Environment variables
+### Backend Environment Variables
 
-### Backend
+Create the required environment variables in your local environment or deployment dashboard.
 
-| Variable | Required | Purpose |
-|---|---:|---|
-| `MONGODB_URI` | Yes | MongoDB connection URI |
-| `JWT_SECRET` | Yes in production | At least 32 characters; JWT signing key |
-| `JWT_EXPIRATION_MS` | No | JWT lifetime; default 86400000 |
-| `PORT` | No | Hosting platform port; default 8080 |
-| `FRONTEND_URL` | No | Frontend origin documentation/configuration |
-| `CLOUDINARY_CLOUD_NAME` | Yes for uploads | Cloudinary cloud name |
-| `CLOUDINARY_API_KEY` | Yes for uploads | Cloudinary API key |
-| `CLOUDINARY_API_SECRET` | Yes for uploads | Cloudinary API secret; keep private |
-| `ADMIN_EMAIL` | No | Optional preset admin email |
-| `ADMIN_PASSWORD` | No | Optional preset admin password |
-| `SMTP_HOST` | No | SMTP server host |
-| `SMTP_PORT` | No | SMTP port; default 587 |
-| `SMTP_USERNAME` | No | SMTP account username |
-| `SMTP_PASSWORD` | No | SMTP app password/credential |
-| `SMTP_FROM` | No | Sender display name/address |
-
-### Frontend
-
-| Variable | Purpose |
+| Variable | Description |
 |---|---|
-| `VITE_API_BASE_URL` | Full backend API base URL, e.g. `https://your-api.onrender.com/api` |
+| `PORT` | Backend server port |
+| `MONGODB_URI` | MongoDB connection string |
+| `JWT_SECRET` | JWT signing secret |
+| `JWT_EXPIRATION_MS` | JWT token expiration |
+| `FRONTEND_URL` | Frontend URL for CORS |
+| `ADMIN_EMAIL` | Admin login email |
+| `ADMIN_PASSWORD` | Admin login password |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name |
+| `CLOUDINARY_API_KEY` | Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | Cloudinary API secret |
+| `SMTP_HOST` | SMTP server hostname |
+| `SMTP_PORT` | SMTP server port |
+| `SMTP_USERNAME` | SMTP account username |
+| `SMTP_PASSWORD` | SMTP account password |
+| `SMTP_FROM` | Sender email address |
 
-### SMTP
+### Frontend Environment Variables
 
-SMTP is optional. If the SMTP host, username or password is missing, registration succeeds and the backend logs that email delivery was skipped. Configure Gmail SMTP with an App Password (not your normal Gmail password) or another SMTP provider to send real emails.
+```env
+VITE_API_BASE_URL=http://localhost:8080/api
+```
 
-## Deployment overview
+### Example MongoDB Configuration
 
-### MongoDB Atlas
-1. Create a MongoDB Atlas cluster and database user.
-2. Configure Network Access to allow the deployed backend to connect.
-3. Copy the MongoDB connection string and set it as `MONGODB_URI` on Render.
+```properties
+server.port=${PORT:8080}
+spring.data.mongodb.uri=${MONGODB_URI:mongodb://localhost:27017/eventhub}
+spring.data.mongodb.auto-index-creation=true
+```
 
-### Backend — Render
-1. Push this repository to GitHub.
-2. Create a Render Web Service from the repository.
-3. Set **Root Directory** to `backend`.
-4. Choose **Docker** as the runtime.
-5. Add `MONGODB_URI` and a strong `JWT_SECRET`; add SMTP/admin variables only if needed.
-6. Deploy. Confirm `https://YOUR-API/api/health` returns `status: ok`.
+> Do not commit actual credentials, API keys, JWT secrets, or database passwords. Use `.env.example` with placeholder values.
 
-### Frontend — Vercel
-1. Import the same GitHub repository into Vercel.
-2. Set **Root Directory** to the repository root.
-3. Framework preset: Vite.
-4. Build command: `npm run build`; output directory: `dist`.
-5. Add `VITE_API_BASE_URL=https://YOUR-API.onrender.com/api`.
-6. Deploy and test organization signup, event publishing and public registration.
+---
 
-The backend CORS configuration currently permits bearer-token requests from browser origins. For a production launch, restrict allowed origins to the exact Vercel domain.
+## API Overview
 
-**Uploads:** Files are stored in Cloudinary. Configure the three `CLOUDINARY_*` environment variables before using image/document uploads; the backend does not fall back to local disk.
+The backend exposes REST APIs for authentication, organizations, events, registrations, participants, and admin operations.
 
-## Important implementation notes / limitations
+| Module | Operations |
+|---|---|
+| Authentication | Register, login |
+| Organization | Profile, update, change password, delete account |
+| Events | Create, list, view, update, delete |
+| Event Publishing | Publish, unpublish, close, reopen |
+| Landing Page | Manage event landing page content |
+| Registration Forms | Create and manage form fields |
+| Tickets | Create and manage ticket categories |
+| Public Registration | Register participants |
+| Participants | Search, filter, paginate, export CSV |
+| QR Codes | Generate registration QR codes |
+| Admin | Login, organization management, event moderation, statistics |
 
-- The API uses MongoDB documents with string IDs to preserve the frontend's existing ID contract.
-- Organization and admin APIs check JWT role and ownership in the controller; the Spring Security filter chain is stateless.
-- Seat reservations use conditional MongoDB updates and compensating rollback if the selected ticket is full. Run concurrent-registration tests against your target MongoDB deployment before production.
-- Some dashboard chart series currently return empty arrays; headline totals and event/participant lists are implemented.
-- Cloudinary credentials are required to use image/document uploads. The application does not silently fall back to local disk storage.
-- The frontend keeps access tokens in memory; a browser refresh requires signing in again.
-- Do not use demo or weak secrets in production.
+All organization-specific operations must verify ownership using the authenticated user's identity. Public registration endpoints are accessible without organization authentication.
 
-## Main API routes
+---
 
-- `POST /api/auth/signup`, `POST /api/auth/login`
-- `GET/PUT /api/organizations/profile`, `PUT /api/organizations/password`, `DELETE /api/organizations/account`
-- `GET /api/dashboard/stats`
-- `GET/POST /api/events`, `GET/PUT/DELETE /api/events/{id}`, `GET /api/events/{id}/stats`
-- `GET/PUT /api/events/{id}/landing-page`
-- `GET/PUT /api/events/{id}/registration-form`
-- `GET/POST /api/events/{id}/tickets`, `PUT/DELETE /api/tickets/{ticketId}`
-- `GET /api/events/{id}/participants`, `GET /api/participants`, `GET /api/events/{id}/participants/export`
-- `GET /api/public/events`, `GET /api/public/events/{slug}`, `POST /api/public/events/{slug}/register`
-- `/api/admin/status`, `/api/admin/bootstrap`, `/api/admin/login`, `/api/admin/stats`, `/api/admin/organizations`, `/api/admin/events`
+## Security
 
+- JWT-based authentication.
+- BCrypt password hashing.
+- Protected API endpoints.
+- Role-based access for admin and organizations.
+- Organization-level data isolation.
+- Server-side ownership validation.
+- Input validation.
+- Secure environment variable configuration.
+- Registration capacity validation.
+- Account deletion with authentication verification.
 
+---
 
-### Cloudinary setup
+## Database
 
-1. Create a free account at https://cloudinary.com/users/register_free.
-2. Open the Cloudinary Console and copy the Cloud Name, API Key and API Secret.
-3. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in your local backend environment or hosting provider's secret environment settings.
-4. Never commit the API secret or put it in a `VITE_` frontend variable.
-5. Authenticated organization uploads are saved under `eventhub/organizations/<organizationId>`; public registration uploads are saved under `eventhub/public`. The backend stores Cloudinary metadata in the MongoDB `mediaAssets` collection.
+EventHUB uses MongoDB for storing application data.
 
-The organization-only `DELETE /api/uploads?publicId=<public_id>` endpoint deletes an asset only when its `organizationId` matches the authenticated organization.
+Main collections include:
+
+- Organizations
+- Users
+- Events
+- Event Sections
+- Registration Forms
+- Form Fields
+- Ticket Categories
+- Registrations
+- Registration Answers
+- Admins
+
+Database indexes and validation are used to support efficient queries and data integrity.
+
+---
+
+## Deployment
+
+### Frontend – Vercel
+
+1. Push the frontend code to GitHub.
+2. Open Vercel.
+3. Import the GitHub repository.
+4. Configure the frontend environment variable:
+
+```env
+VITE_API_BASE_URL=https://YOUR-RENDER-BACKEND-URL/api
+```
+
+5. Deploy the application.
+
+### Backend – Render
+
+1. Open Render.
+2. Create a new Web Service.
+3. Connect the GitHub repository.
+4. Configure the backend root directory as `backend`.
+5. Configure the Dockerfile or the appropriate Maven build and Java start commands.
+6. Add the required environment variables.
+7. Deploy the backend.
+
+### Database – MongoDB Atlas
+
+1. Create a MongoDB Atlas account.
+2. Create a database cluster.
+3. Configure database access.
+4. Configure network access.
+5. Copy the MongoDB connection string.
+6. Add it to Render as `MONGODB_URI`.
+
+---
+
+## Assignment Evaluation Guide
+
+The evaluator can test the application using the following steps:
+
+1. Open the deployed frontend URL.
+2. Register a new organization account.
+3. Log in to the organization dashboard.
+4. Create a new event.
+5. Customize the event landing page.
+6. Create registration form fields.
+7. Create free ticket categories.
+8. Publish the event.
+9. Open the public event URL.
+10. Register as a participant.
+11. Verify registration confirmation and QR code.
+12. Return to the organization dashboard.
+13. Search and view participants.
+14. Export participant information as CSV.
+15. Log in using the demo admin credentials.
+16. Check organization management and event moderation.
+
+---
+
+## Known Limitations
+
+- Email delivery requires valid SMTP configuration.
+- Cloudinary uploads require valid Cloudinary credentials.
+- Dashboard analytics depend on available registration data.
+- The frontend may require login again after a page refresh depending on the authentication token storage implementation.
+- Free deployment services may have cold starts or usage limits.
+
+---
+
+## Future Improvements
+
+- Drag-and-drop landing page builder.
+- More advanced analytics and charts.
+- Advanced participant filters.
+- Additional registration field types.
+- Improved mobile responsiveness.
+- Automated email reminders.
+- More detailed admin reports.
+
+---
+
+## Author
+
+**David Dhawan**
+
+GitHub: `https://github.com/ManzGhost`
+
+---
+
+## License
+
+This project was developed as an event management and registration platform assignment.
+
+All rights reserved by the project author unless otherwise specified.
