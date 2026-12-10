@@ -103,34 +103,39 @@ public class EventHubController {
         return Boolean.TRUE.equals(o);
     }
 
-    @SuppressWarnings("unchecked")
     private Map<String, Object> doc(String collection, String id) {
         if (id == null || id.isBlank()) {
             return null;
         }
         String cleanId = id.trim();
-        Map<String, Object> found = mongo.findById(cleanId, Map.class, collection);
-        if (found != null) {
+        Map<String, Object> found = m(mongo.findById(cleanId, Map.class, collection));
+        if (!found.isEmpty()) {
             return found;
         }
-        found = mongo.findOne(Query.query(Criteria.where("_id").is(cleanId)), Map.class, collection);
-        if (found != null) {
+        found = m(mongo.findOne(Query.query(Criteria.where("_id").is(cleanId)), Map.class, collection));
+        if (!found.isEmpty()) {
             return found;
         }
         if (ObjectId.isValid(cleanId)) {
-            return mongo.findOne(
+            found = m(mongo.findOne(
                     Query.query(Criteria.where("_id").is(new ObjectId(cleanId))),
                     Map.class,
                     collection
-            );
+            ));
+            if (!found.isEmpty()) {
+                return found;
+            }
         }
         return null;
     }
 
-    @SuppressWarnings("unchecked")
     private List> all(String collection, Query q) {
         List raw = mongo.find(q, Map.class, collection);
-        return raw.stream().map(this::m).collect(Collectors.toList());
+        List> list = new ArrayList<>();
+        for (Map item : raw) {
+            list.add(m(item));
+        }
+        return list;
     }
 
     private void save(String collection, Map<String, Object> d) {
@@ -504,8 +509,8 @@ public class EventHubController {
     @PostMapping("/auth/login")
     public ResponseEntity<?> login(@RequestBody Map<String, Object> b) {
         String email = str(b.get("email")).trim().toLowerCase();
-        Map<String, Object> o = mongo.findOne(Query.query(Criteria.where("email").is(email)), Map.class, "organizations");
-        if (o == null || !"ACTIVE".equals(o.get("status")) || !encoder.matches(str(b.get("password")), str(o.get("passwordHash")))) {
+        Map<String, Object> o = m(mongo.findOne(Query.query(Criteria.where("email").is(email)), Map.class, "organizations"));
+        if (o.isEmpty() || !"ACTIVE".equals(o.get("status")) || !encoder.matches(str(b.get("password")), str(o.get("passwordHash")))) {
             return error(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
         }
         return ResponseEntity.ok(Map.of(
@@ -586,8 +591,8 @@ public class EventHubController {
         x.put("totalRegistrations", total);
         x.put("upcomingEventsCount", upcoming.size());
         x.put("pastEventsCount", past.size());
-        x.put("upcomingEvents", upcoming.stream().map(e -> enrichEvent(e)).limit(5).toList());
-        x.put("pastEvents", past.stream().map(e -> enrichEvent(e)).limit(5).toList());
+        x.put("upcomingEvents", upcoming.stream().map(this::enrichEvent).limit(5).toList());
+        x.put("pastEvents", past.stream().map(this::enrichEvent).limit(5).toList());
         x.put("recentRegistrations", confirmedRegs.stream()
                 .sorted(Comparator.comparing((Map<String, Object> a) -> str(a.get("registrationDate"))).reversed())
                 .limit(8)
@@ -603,7 +608,7 @@ public class EventHubController {
 
     @GetMapping("/events")
     public Map<String, Object> getEvents(HttpServletRequest r) {
-        return response("events", eventsFor(orgId(r)).stream().map(e -> enrichEvent(e)).toList());
+        return response("events", eventsFor(orgId(r)).stream().map(this::enrichEvent).toList());
     }
 
     @PostMapping("/events")
@@ -989,8 +994,8 @@ public class EventHubController {
 
     @GetMapping("/public/events/{slug}")
     public ResponseEntity<?> publicEvent(@PathVariable String slug) {
-        Map<String, Object> e = mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events");
-        if (e == null || !bool(e.get("published")) || bool(e.get("takenDownByAdmin"))) {
+        Map<String, Object> e = m(mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events"));
+        if (e.isEmpty() || !bool(e.get("published")) || bool(e.get("takenDownByAdmin"))) {
             return error(HttpStatus.NOT_FOUND, "This event page is not available or has not been published yet.");
         }
         Map<String, Object> o = doc("organizations", str(e.get("organizationId")));
@@ -1015,8 +1020,8 @@ public class EventHubController {
 
     @GetMapping("/public/events/{slug}/availability")
     public ResponseEntity<?> publicAvailability(@PathVariable String slug) {
-        Map<String, Object> e = mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events");
-        if (e == null) {
+        Map<String, Object> e = m(mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events"));
+        if (e.isEmpty()) {
             return error(HttpStatus.NOT_FOUND, "Event not found.");
         }
         long n = regsForEvent(str(e.get("_id"))).stream().filter(x -> "CONFIRMED".equals(x.get("status"))).count();
@@ -1024,10 +1029,9 @@ public class EventHubController {
     }
 
     @PostMapping("/public/events/{slug}/register")
-    @SuppressWarnings("unchecked")
     public ResponseEntity<?> register(@PathVariable String slug, @RequestBody Map<String, Object> b) {
-        Map<String, Object> e = mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events");
-        if (e == null || !bool(e.get("published")) || bool(e.get("takenDownByAdmin"))) {
+        Map<String, Object> e = m(mongo.findOne(Query.query(Criteria.where("slug").is(slug)), Map.class, "events"));
+        if (e.isEmpty() || !bool(e.get("published")) || bool(e.get("takenDownByAdmin"))) {
             return error(HttpStatus.NOT_FOUND, "This event is not open for public registration.");
         }
         Map<String, Object> o = doc("organizations", str(e.get("organizationId")));
@@ -1044,7 +1048,12 @@ public class EventHubController {
         ensureForm(eid);
         Map<String, Object> form = formsFor(eid).get(0);
         Map<String, Object> details = m(b.get("participantDetails"));
-        List> fields = ((List<?>) form.get("fields")).stream().map(this::m).toList();
+        List> fields = new ArrayList<>();
+        if (form.get("fields") instanceof List<?> rawFields) {
+            for (Object item : rawFields) {
+                fields.add(m(item));
+            }
+        }
         Map<String, Object> clean = new LinkedHashMap<>();
         Map<String, Object> errors = new LinkedHashMap<>();
 
@@ -1255,8 +1264,8 @@ public class EventHubController {
             }
             return error(HttpStatus.UNAUTHORIZED, "Invalid administrator credentials.");
         }
-        Map<String, Object> a = mongo.findOne(Query.query(Criteria.where("email").is(email)), Map.class, "admins");
-        if (a == null || !bool(a.get("active")) || !encoder.matches(password, str(a.get("passwordHash")))) {
+        Map<String, Object> a = m(mongo.findOne(Query.query(Criteria.where("email").is(email)), Map.class, "admins"));
+        if (a.isEmpty() || !bool(a.get("active")) || !encoder.matches(password, str(a.get("passwordHash")))) {
             return error(HttpStatus.UNAUTHORIZED, "Invalid administrator credentials.");
         }
         return ResponseEntity.ok(Map.of(
@@ -1340,7 +1349,7 @@ public class EventHubController {
         principal(r, "ADMIN");
         List> result = all("events", new Query())
                 .stream()
-                .map(e -> enrichEvent(e))
+                .map(this::enrichEvent)
                 .collect(Collectors.toList());
         for (Map<String, Object> e : result) {
             Map<String, Object> o = doc("organizations", str(e.get("organizationId")));
@@ -1437,11 +1446,15 @@ public class EventHubController {
     @DeleteMapping("/uploads")
     public ResponseEntity<?> deleteUpload(@RequestParam String publicId, HttpServletRequest r) {
         String organizationId = orgId(r);
-        Map<String, Object> asset = mongo.findOne(
+        Map<String, Object> asset = doc("mediaAssets", mongo.findOne(
                 Query.query(Criteria.where("publicId").is(publicId).and("organizationId").is(organizationId)),
                 Map.class,
                 "mediaAssets"
-        );
+        ) != null ? str(m(mongo.findOne(
+                Query.query(Criteria.where("publicId").is(publicId).and("organizationId").is(organizationId)),
+                Map.class,
+                "mediaAssets"
+        )).get("_id")) : "");
         if (asset == null) {
             return error(HttpStatus.NOT_FOUND, "Uploaded asset not found for this organization.");
         }
