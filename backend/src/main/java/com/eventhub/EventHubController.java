@@ -663,32 +663,45 @@ public class EventHubController {
 
     @PostMapping("/events")
     public ResponseEntity createEvent(HttpServletRequest r, @RequestBody Map b) {
-        String id = orgId(r);
-        if (str(b.get("eventName")).trim().length() < 3
-                || str(b.get("description")).trim().length() < 10
-                || !str(b.get("eventDate")).matches("\\d{4}-\\d{2}-\\d{2}")) {
-            return error(HttpStatus.BAD_REQUEST, "Event name, description, and valid event date are required.");
-        }
-        Map o = doc("organizations", id);
-        Map e = createEventDoc(b, id, o);
-        save("events", e);
-        ensureForm(str(e.get("_id")));
-        if (b.get("initialTickets") instanceof List initial && !initial.isEmpty()) {
-            for (Object item : initial) {
-                Map it = m(item);
-                Map t = new LinkedHashMap();
-                t.put("_id", oid());
-                t.put("eventId", str(e.get("_id")));
-                t.put("categoryName", str(it.getOrDefault("categoryName", "General Pass")));
-                t.put("description", str(it.getOrDefault("description", "")));
-                t.put("totalQuantity", Math.max(1, num(it.get("totalQuantity"), 1)));
-                t.put("registeredQuantity", 0);
-                save("ticketCategories", t);
+        try {
+            String id = orgId(r);
+            if (str(b.get("eventName")).trim().length() < 3
+                    || str(b.get("description")).trim().length() < 10
+                    || !str(b.get("eventDate")).matches("\\d{4}-\\d{2}-\\d{2}")) {
+                return error(HttpStatus.BAD_REQUEST, "Event name, description, and valid event date are required.");
             }
-        } else {
-            ensureDefaultTickets(str(e.get("_id")), num(e.get("maximumCapacity"), 100));
+            Map o = doc("organizations", id);
+            if (o == null) {
+                return error(HttpStatus.UNAUTHORIZED, "Organization account not found.");
+            }
+            Map body = new LinkedHashMap(m(b));
+            if (str(body.get("logo")).length() > 200000) {
+                body.put("logo", str(o.get("logo")));
+            }
+            Map e = createEventDoc(body, id, o);
+            save("events", e);
+            ensureForm(str(e.get("_id")));
+            if (body.get("initialTickets") instanceof List initial && !initial.isEmpty()) {
+                for (Object item : initial) {
+                    Map it = m(item);
+                    Map t = new LinkedHashMap();
+                    t.put("_id", oid());
+                    t.put("eventId", str(e.get("_id")));
+                    t.put("categoryName", str(it.getOrDefault("categoryName", "General Pass")));
+                    t.put("description", str(it.getOrDefault("description", "")));
+                    t.put("totalQuantity", Math.max(1, num(it.get("totalQuantity"), 1)));
+                    t.put("registeredQuantity", 0);
+                    save("ticketCategories", t);
+                }
+            } else {
+                ensureDefaultTickets(str(e.get("_id")), num(e.get("maximumCapacity"), 100));
+            }
+            return ResponseEntity.status(201).body(response("event", enrichEvent(e)));
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to create event: " + ex.getMessage());
         }
-        return ResponseEntity.status(201).body(response("event", enrichEvent(e)));
     }
 
     @GetMapping("/events/{id}")
