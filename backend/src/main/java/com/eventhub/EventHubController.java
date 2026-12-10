@@ -106,22 +106,21 @@ public class EventHubController {
             return null;
         }
         String cleanId = id.trim();
-        Map found = mongo.findById(cleanId, Map.class, collection);
-        if (found != null) {
-            return found;
-        }
-        found = mongo.findOne(Query.query(Criteria.where("_id").is(cleanId)), Map.class, collection);
-        if (found != null) {
-            return found;
-        }
         if (ObjectId.isValid(cleanId)) {
-            return mongo.findOne(
+            Map byOid = mongo.findOne(
                     Query.query(Criteria.where("_id").is(new ObjectId(cleanId))),
                     Map.class,
                     collection
             );
+            if (byOid != null) {
+                return byOid;
+            }
         }
-        return null;
+        Map found = mongo.findOne(Query.query(Criteria.where("_id").is(cleanId)), Map.class, collection);
+        if (found != null) {
+            return found;
+        }
+        return mongo.findById(cleanId, Map.class, collection);
     }
 
     private List all(String collection, Query q) {
@@ -171,6 +170,17 @@ public class EventHubController {
         if ("ORGANIZATION".equals(role)) {
             String id = str(p.get("organizationId"));
             Map org = doc("organizations", id);
+            if (org == null && !str(p.get("email")).isBlank()) {
+                org = mongo.findOne(
+                        Query.query(Criteria.where("email").is(str(p.get("email")).trim().toLowerCase())),
+                        Map.class,
+                        "organizations"
+                );
+                if (org != null) {
+                    p = new LinkedHashMap(p);
+                    p.put("organizationId", str(org.get("_id")));
+                }
+            }
             if (org == null) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Organization account not found.");
             }
