@@ -1,4 +1,4 @@
-package com.eventhub;
+﻿package com.eventhub;
 
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
@@ -33,7 +33,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -43,7 +42,6 @@ import java.util.Random;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api")
@@ -449,7 +447,7 @@ public class EventHubController {
     }
 
     private String csvCell(Object v) {
-        String x = v == null ? "" : (v instanceof List ? ((List) v).stream().map(Object::toString).collect(Collectors.joining("; ")) : String.valueOf(v));
+        String x = v == null ? "" : (v instanceof List ? String.join("; ", ((List) v).stream().map(Object::toString).toList()) : String.valueOf(v));
         x = x.replace("\r", " ").replace("\n", " ").trim();
         if (x.matches("^[=+\\-@\\t].*")) {
             x = "'" + x;
