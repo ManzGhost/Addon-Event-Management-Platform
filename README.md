@@ -6,7 +6,7 @@ Organizations can manage multiple events from a single dashboard, while particip
 
 ## Live Demo
 
-- **Frontend:** `https://eventhub-euipf1srw-david-dhawans-projects.vercel.app/`
+- **Frontend:** `https://eventhub-five-taupe.vercel.app/`
 - **Backend API:** `https://addon-event-management-platform.onrender.com`
   
 ## Demo Credentials
